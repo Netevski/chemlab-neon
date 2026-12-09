@@ -86,6 +86,7 @@ src/
 tests/            Vitest-тесты игровой логики
 scripts/          генератор PWA-иконок без зависимостей
 public/           favicon и иконки
+deploy/           готовый GitHub Actions workflow (опционально)
 ТЗ.md             техническое задание
 ```
 
@@ -94,16 +95,35 @@ public/           favicon и иконки
 
 ## Деплой на GitHub Pages
 
-1. Создайте репозиторий и запушьте проект в ветку `main`.
-2. В GitHub: **Settings → Pages → Build and deployment → Source** выберите
-   **GitHub Actions**.
-3. Workflow `.github/workflows/deploy.yml` сам соберёт проект и опубликует
-   `dist` при каждом пуше в `main`.
-4. Сайт будет доступен по адресу `https://<username>.github.io/<repo>/`.
+Бета опубликована из ветки `gh-pages`: GitHub Pages отдаёт готовую статическую
+сборку без запуска Actions.
+
+Обновление сайта:
+
+```bash
+npm run deploy
+```
+
+Команда пересобирает проект и публикует `dist` в ветку `gh-pages`
+(используется пакет `gh-pages`).
+
+Первичная настройка Pages: **Settings → Pages → Build and deployment →
+Source: Deploy from a branch → `gh-pages` / `(root)`**.
+
+Сайт доступен по адресу `https://<username>.github.io/<repo>/`.
 
 `base: './'` в `vite.config.ts` уже учитывает публикацию в подкаталоге — менять
 имя репозитория в конфиге не нужно. Service worker и манифест тоже используют
 относительные пути.
+
+### Автоматический деплой через Actions (опционально)
+
+В `deploy/github-actions-pages.yml` лежит готовый workflow. Чтобы включить
+автосборку при каждом пуше:
+
+1. скопируйте файл в `.github/workflows/deploy.yml`;
+2. закоммитьте и запушьте (для файлов workflow нужен scope `workflow`);
+3. переключите Pages **Source** на **GitHub Actions**.
 
 > Для локальной проверки production-сборки под подкаталогом можно выполнить
 > `npm run build`, затем раздать `dist` любым статическим сервером.
