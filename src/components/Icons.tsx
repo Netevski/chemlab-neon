@@ -157,3 +157,83 @@ export function CloseIcon({ size = 24, ...props }: IconProps) {
     </Svg>
   )
 }
+
+export function ClipboardIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <rect x="5" y="4" width="14" height="17" rx="2" />
+      <path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4" />
+    </Svg>
+  )
+}
+
+export function BookIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5v-13z" />
+      <path d="M4 17.5h16M8 7h8" />
+    </Svg>
+  )
+}
+
+export function GearIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" />
+    </Svg>
+  )
+}
+
+export function TimerIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2.5 1.5M9 2h6" />
+    </Svg>
+  )
+}
+
+export function ArrowLeftIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <path d="M19 12H5M11 6l-6 6 6 6" />
+    </Svg>
+  )
+}
+
+export function GaugeIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <path d="M4 18a8 8 0 1 1 16 0" />
+      <path d="M12 14l4-4M6 18h12" />
+      <circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none" />
+    </Svg>
+  )
+}
+
+export function UvIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" />
+    </Svg>
+  )
+}
+
+export function PlusIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </Svg>
+  )
+}
+
+export function MinusIcon({ size = 24, ...props }: IconProps) {
+  return (
+    <Svg size={size} {...props}>
+      <path d="M5 12h14" />
+    </Svg>
+  )
+}
+

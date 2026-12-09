@@ -1,5 +1,11 @@
 import type { Tab } from '../game/types'
-import { CartIcon, FlaskIcon, MoleculeIcon, QuizIcon } from './Icons'
+import {
+  BookIcon,
+  ClipboardIcon,
+  FlaskIcon,
+  GearIcon,
+  MoleculeIcon,
+} from './Icons'
 
 interface BottomNavProps {
   tab: Tab
@@ -9,13 +15,14 @@ interface BottomNavProps {
 const TABS = [
   { id: 'lab' as const, label: 'Лаборатория', Icon: FlaskIcon },
   { id: 'synthesis' as const, label: 'Синтез', Icon: MoleculeIcon },
-  { id: 'shop' as const, label: 'Магазин', Icon: CartIcon },
-  { id: 'quiz' as const, label: 'Викторина', Icon: QuizIcon },
+  { id: 'orders' as const, label: 'Заказы', Icon: ClipboardIcon },
+  { id: 'stand' as const, label: 'Стенд', Icon: GearIcon },
+  { id: 'reference' as const, label: 'Справочник', Icon: BookIcon },
 ]
 
 export function BottomNav({ tab, onChange }: BottomNavProps) {
   return (
-    <nav className="bottom-nav" aria-label="Разделы игры">
+    <nav className="bottom-nav bottom-nav--five" aria-label="Разделы игры">
       {TABS.map(({ id, label, Icon }) => (
         <button
           key={id}
@@ -25,7 +32,7 @@ export function BottomNav({ tab, onChange }: BottomNavProps) {
           aria-current={tab === id ? 'page' : undefined}
         >
           <span className="nav-btn__icon">
-            <Icon size={22} />
+            <Icon size={21} />
           </span>
           <span className="nav-btn__label">{label}</span>
         </button>

@@ -1,6 +1,10 @@
 import type { CSSProperties } from 'react'
-import { PRODUCTS } from '../data/recipes'
+import { MAX_CHAPTER } from '../data/chapters'
+import { PRODUCTS, RECIPE_BY_ID } from '../data/recipes'
 import {
+  chapterComplete,
+  chapterProgress,
+  chapterRecipes,
   completedChapters,
   currentChapter,
   sellUnitPrice,
@@ -8,7 +12,15 @@ import {
 import { fmt, money, plural } from '../game/format'
 import type { GameState } from '../game/types'
 import { FlaskArt } from './FlaskArt'
-import { ArrowRightIcon, SparkIcon } from './Icons'
+import { ReactionTimer } from './Reaction'
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ClipboardIcon,
+  FlaskIcon,
+  QuizIcon,
+  SparkIcon,
+} from './Icons'
 
 interface LabScreenProps {
   state: GameState
@@ -17,6 +29,8 @@ interface LabScreenProps {
   onReset: () => void
   onShowHelp: () => void
   onGoSynthesis: () => void
+  onGoOrders: () => void
+  onOpenQuiz: () => void
 }
 
 export function LabScreen({
@@ -26,24 +40,26 @@ export function LabScreen({
   onReset,
   onShowHelp,
   onGoSynthesis,
+  onGoOrders,
+  onOpenQuiz,
 }: LabScreenProps) {
   const chapter = currentChapter(state)
+  const progress = chapterProgress(state, chapter.id)
+  const complete = chapterComplete(state, chapter.id)
   const completed = completedChapters(state)
-  const allDone = completed >= 5
-  const progress = allDone
-    ? 100
-    : Math.min(100, (state.salesEarned / chapter.goal) * 100)
+  const activeRecipe = state.active ? RECIPE_BY_ID.get(state.active.recipeId) : null
+  const autoRecipe = state.auto.current ? RECIPE_BY_ID.get(state.auto.current.recipeId) : null
+  const accentStyle = { '--accent': chapter.accent } as CSSProperties
 
   const stock = PRODUCTS.filter((product) => (state.inventory[product.id] ?? 0) > 0).sort(
     (a, b) => b.sell - a.sell,
   )
-  const totalValue = stock.reduce(
-    (sum, product) =>
-      sum + sellUnitPrice(state, product.id) * (state.inventory[product.id] ?? 0),
+  const stockValue = stock.reduce(
+    (sum, product) => sum + sellUnitPrice(state, product.id) * (state.inventory[product.id] ?? 0),
     0,
   )
-
-  const accentStyle = { '--accent': chapter.accent } as CSSProperties
+  const orderValue = state.orders.reduce((sum, order) => sum + order.reward, 0)
+  const allDone = completed >= MAX_CHAPTER
 
   return (
     <section className="screen screen--lab">
@@ -52,44 +68,101 @@ export function LabScreen({
           <span className="eyebrow">
             Глава {chapter.id} · {chapter.code}
           </span>
-          <span className="badge">{allDone ? 'Курс пройден' : 'В работе'}</span>
+          <span className={`badge${complete ? ' badge--ok' : ''}`}>
+            {complete ? 'Завершена' : 'В работе'}
+          </span>
         </div>
         <h1 className="chapter-card__title">{chapter.title}</h1>
         <p className="chapter-card__short">{chapter.short}</p>
 
         <div className="progress">
           <div className="progress__track">
-            <div className="progress__fill" style={{ width: `${progress}%` }} />
+            <div
+              className="progress__fill"
+              style={{ width: `${(progress.done / progress.total) * 100}%` }}
+            />
           </div>
           <div className="progress__meta">
-            <span>{money(state.salesEarned)} выручки</span>
-            <span>{allDone ? '100%' : `цель ${money(chapter.goal)}`}</span>
+            <span>
+              Синтезировано {progress.done} из {progress.total}
+            </span>
+            <span>{complete ? 'глава закрыта' : 'нужны все вещества'}</span>
           </div>
+        </div>
+
+        <div className="chapter-pills">
+          {chapterRecipes(chapter.id).map((recipe) => {
+            const done = (state.synthesized[recipe.id] ?? 0) > 0
+            return (
+              <span
+                key={recipe.id}
+                className={`goal-pill${done ? ' is-done' : ''}`}
+                title={`${recipe.name}: ${done ? 'синтезировано' : 'ещё не синтезировано'}`}
+              >
+                {done && <CheckIcon size={11} />}
+                {recipe.formula}
+              </span>
+            )
+          })}
         </div>
       </div>
 
-      <div className="reactor" style={accentStyle}>
-        <div className="reactor__head">
-          <span className="status">
-            <span className="status__dot" />
-            РЕАКТОР · ОНЛАЙН
-          </span>
-          <span className="reactor__code">{chapter.code}</span>
-        </div>
-        <FlaskArt accent={chapter.accent} />
-        <div className="reactor__foot">
-          <span>СИНТЕЗ-БЛОК</span>
-          <span>
-            {state.crafted} {plural(state.crafted, 'синтез', 'синтеза', 'синтезов')}
+      <div className="bench-card" style={accentStyle}>
+        <div className="bench-card__head">
+          <span className="eyebrow">Лабораторный стенд</span>
+          <span className="bench-status">
+            <span className="bench-status__dot" />
+            {state.active ? 'РЕАКЦИЯ ИДЁТ' : 'ГОТОВ'}
           </span>
         </div>
+
+        <div className="bench-card__art">
+          <FlaskArt accent={chapter.accent} />
+        </div>
+
+        {state.active && activeRecipe ? (
+          <ReactionTimer
+            reaction={state.active}
+            title={activeRecipe.name}
+            subtitle="Синтез идёт на стенде. Можно переключиться на другие экраны."
+            accent={chapter.accent}
+          />
+        ) : (
+          <div className="bench-card__idle">
+            <span>Установка для получения газов · активна</span>
+            <button type="button" className="btn btn--primary" onClick={onGoSynthesis}>
+              Собрать реакцию
+              <ArrowRightIcon size={17} />
+            </button>
+          </div>
+        )}
+
+        {autoRecipe && state.auto.current && (
+          <ReactionTimer
+            reaction={state.auto.current}
+            title={`Авто: ${autoRecipe.name}`}
+            accent={chapter.accent}
+            compact
+          />
+        )}
       </div>
+
+      <button type="button" className="orders-preview" onClick={onGoOrders}>
+        <span className="orders-preview__icon">
+          <ClipboardIcon size={20} />
+        </span>
+        <span className="orders-preview__main">
+          <b>Заказы · {state.orders.length} из 3</b>
+          <small>Потенциал: {money(orderValue)}</small>
+        </span>
+        <ArrowRightIcon size={18} />
+      </button>
 
       <div className="section-head">
         <h2>Склад</h2>
         {stock.length > 0 && (
           <button type="button" className="btn btn--ghost btn--xs" onClick={onSellAll}>
-            Продать всё · {money(totalValue)}
+            Продать всё · {money(stockValue)}
           </button>
         )}
       </div>
@@ -98,8 +171,7 @@ export function LabScreen({
         <div className="empty">
           <p className="empty__title">Склад пуст</p>
           <span className="empty__text">
-            Синтезируй первое вещество — проще всего начать с метана: 1 углерод и
-            2 водорода.
+            Собери первую реакцию в конструкторе. Начни с метана: углерод и два водорода.
           </span>
           <button type="button" className="btn btn--primary" onClick={onGoSynthesis}>
             К синтезу
@@ -134,6 +206,20 @@ export function LabScreen({
         </div>
       )}
 
+      <div className="quiz-banner">
+        <span className="quiz-banner__icon">
+          <QuizIcon size={20} />
+        </span>
+        <div>
+          <b>Викторина</b>
+          <small>Вопросы по реакциям, условиям и побочным продуктам</small>
+        </div>
+        <button type="button" className="btn btn--ghost btn--xs" onClick={onOpenQuiz}>
+          <FlaskIcon size={14} />
+          Играть
+        </button>
+      </div>
+
       <div className="tip-card" style={accentStyle}>
         <span className="tip-card__icon">
           <SparkIcon size={18} />
@@ -150,6 +236,10 @@ export function LabScreen({
           <span>синтезов</span>
         </div>
         <div>
+          <b>{state.ordersFilled}</b>
+          <span>заказов</span>
+        </div>
+        <div>
           <b>{state.soldCount}</b>
           <span>продаж</span>
         </div>
@@ -157,11 +247,15 @@ export function LabScreen({
           <b>{state.quiz.correct}</b>
           <span>верных</span>
         </div>
-        <div>
-          <b>{fmt(state.quizEarned)} ₽</b>
-          <span>с викторины</span>
-        </div>
       </div>
+
+      <p className="lab-progress-note">
+        {allDone
+          ? 'Все главы пройдены. Лаборатория работает на полную мощность.'
+          : complete
+            ? 'Глава закрыта: следующая открыта. Синтезируй вещества новой главы.'
+            : `Для открытия следующей главы синтезируй все ${progress.total} веществ этой.`}
+      </p>
 
       <div className="lab-footer">
         <button type="button" className="link-btn" onClick={onShowHelp}>

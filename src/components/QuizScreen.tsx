@@ -4,11 +4,19 @@ import { quizByChapter, type QuizQuestion } from '../data/quiz'
 import { currentChapter, isChapterUnlocked, quizReward } from '../game/logic'
 import { money } from '../game/format'
 import type { GameState } from '../game/types'
-import { CheckIcon, CloseIcon, FireIcon, LockIcon, SparkIcon } from './Icons'
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  CloseIcon,
+  FireIcon,
+  LockIcon,
+  SparkIcon,
+} from './Icons'
 
 interface QuizScreenProps {
   state: GameState
   onAnswer: (correct: boolean, reward: number, streak: number) => void
+  onBack: () => void
 }
 
 const LETTERS = ['А', 'Б', 'В', 'Г']
@@ -20,7 +28,7 @@ function pickQuestion(chapter: number, excludeId?: string): QuizQuestion {
   return source[Math.floor(Math.random() * source.length)]
 }
 
-export function QuizScreen({ state, onAnswer }: QuizScreenProps) {
+export function QuizScreen({ state, onAnswer, onBack }: QuizScreenProps) {
   const initialChapter = currentChapter(state).id
   const [chapterId, setChapterId] = useState(initialChapter)
   const [question, setQuestion] = useState<QuizQuestion>(() => pickQuestion(initialChapter))
@@ -94,12 +102,17 @@ export function QuizScreen({ state, onAnswer }: QuizScreenProps) {
 
   return (
     <section className="screen screen--quiz">
+      <button type="button" className="back-btn" onClick={onBack}>
+        <ArrowLeftIcon size={17} />
+        Назад в лабораторию
+      </button>
+
       <header className="screen-head">
         <span className="eyebrow">Дополнительный доход</span>
         <h1>Викторина</h1>
         <p>
-          Отвечай на вопросы по органической химии и получай кредиты. Серия верных
-          ответов увеличивает награду.
+          Вопросы по реакциям, условиям и побочным продуктам. Серия верных ответов
+          увеличивает награду.
         </p>
       </header>
 
@@ -125,7 +138,9 @@ export function QuizScreen({ state, onAnswer }: QuizScreenProps) {
 
       <article className="quiz-card" style={{ '--accent': chapter.accent } as CSSProperties}>
         <div className="quiz-card__head">
-          <span className="eyebrow">Глава {chapter.id} · {chapter.quizLabel}</span>
+          <span className="eyebrow">
+            Глава {chapter.id} · {chapter.quizLabel}
+          </span>
           <span className={`streak${streak > 0 ? ' is-hot' : ''}`}>
             <FireIcon size={14} />
             серия {streak}
@@ -184,7 +199,7 @@ export function QuizScreen({ state, onAnswer }: QuizScreenProps) {
           <div className="quiz-hint">
             <SparkIcon size={16} />
             Награда: {money(quizReward(state, streak))} за верный ответ
-            {state.equipment.analyzer && ' · Q-Boost активен'}
+            {state.equipment.chromatograph && ' · хроматограф активен'}
           </div>
         )}
       </article>

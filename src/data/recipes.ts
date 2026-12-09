@@ -1,14 +1,8 @@
-import { HEAT_LABELS } from './equipment'
+import type { Conditions } from '../game/types'
 
 export interface Ingredient {
   item: string
   qty: number
-}
-
-export interface RecipeRequirement {
-  heat?: number
-  catalyst?: boolean
-  condenser?: boolean
 }
 
 export interface Recipe {
@@ -21,9 +15,16 @@ export interface Recipe {
   output: { item: string; qty: number }
   /** Цена продажи за одну единицу вещества. */
   sell: number
-  requires: RecipeRequirement
+  conditions: Conditions
+  /** Длительность синтеза в секундах. */
+  duration: number
+  /** Побочные продукты — только для обучения, в инвентарь не попадают. */
+  byproducts: string[]
   equation: string
+  namedReaction: string
   note: string
+  /** Доступно для автосинтеза на проточном реакторе (мид-гейм). */
+  basic?: boolean
 }
 
 export interface Product {
@@ -33,6 +34,14 @@ export interface Product {
   sell: number
   chapter: number
   recipeId: string
+}
+
+const noConditions: Conditions = {
+  heat: 0,
+  catalyst: false,
+  condenser: false,
+  uv: false,
+  pressure: false,
 }
 
 export const RECIPES: Recipe[] = [
@@ -47,10 +56,14 @@ export const RECIPES: Recipe[] = [
       { item: 'H2', qty: 2 },
     ],
     output: { item: 'methane', qty: 1 },
-    sell: 20,
-    requires: {},
+    sell: 10,
+    conditions: noConditions,
+    duration: 6,
+    byproducts: [],
     equation: 'C + 2H₂ → CH₄',
-    note: 'Синтез из простых веществ идёт при нагревании на никелевом катализаторе.',
+    namedReaction: 'Прямой синтез из простых веществ',
+    note: 'На установке для получения газов: углерод и водород соединяются при нагревании.',
+    basic: true,
   },
   {
     id: 'ethane',
@@ -62,10 +75,14 @@ export const RECIPES: Recipe[] = [
       { item: 'H2', qty: 3 },
     ],
     output: { item: 'ethane', qty: 1 },
-    sell: 34,
-    requires: {},
+    sell: 16,
+    conditions: noConditions,
+    duration: 7,
+    byproducts: [],
     equation: '2C + 3H₂ → C₂H₆',
-    note: 'Гомолог метана, входит в состав природного газа.',
+    namedReaction: 'Прямой синтез из простых веществ',
+    note: 'Гомолог метана. Газ, входит в состав природного газа.',
+    basic: true,
   },
   {
     id: 'propane',
@@ -77,10 +94,14 @@ export const RECIPES: Recipe[] = [
       { item: 'H2', qty: 4 },
     ],
     output: { item: 'propane', qty: 1 },
-    sell: 50,
-    requires: {},
+    sell: 24,
+    conditions: noConditions,
+    duration: 8,
+    byproducts: [],
     equation: '3C + 4H₂ → C₃H₈',
-    note: 'Сжиженный газ: используется как топливо.',
+    namedReaction: 'Прямой синтез из простых веществ',
+    note: 'Сжиженный углеводород, используется как топливо.',
+    basic: true,
   },
   {
     id: 'chloromethane',
@@ -92,10 +113,13 @@ export const RECIPES: Recipe[] = [
       { item: 'Cl2', qty: 1 },
     ],
     output: { item: 'chloromethane', qty: 1 },
-    sell: 65,
-    requires: { heat: 1 },
-    equation: 'CH₄ + Cl₂ →(hν) CH₃Cl + HCl',
-    note: 'Радикальное замещение: свет запускает цепную реакцию.',
+    sell: 30,
+    conditions: { ...noConditions, uv: true },
+    duration: 7,
+    byproducts: ['HCl'],
+    equation: 'CH₄ + Cl₂ → CH₃Cl + HCl',
+    namedReaction: 'Радикальное хлорирование алканов',
+    note: 'УФ-свет запускает цепную радикальную реакцию. Побочно выделяется хлороводород.',
   },
   {
     id: 'dichloromethane',
@@ -107,10 +131,13 @@ export const RECIPES: Recipe[] = [
       { item: 'Cl2', qty: 2 },
     ],
     output: { item: 'dichloromethane', qty: 1 },
-    sell: 95,
-    requires: { heat: 1 },
-    equation: 'CH₄ + 2Cl₂ →(hν) CH₂Cl₂ + 2HCl',
-    note: 'Хороший растворитель, но токсичен.',
+    sell: 40,
+    conditions: { ...noConditions, uv: true },
+    duration: 8,
+    byproducts: ['2 HCl'],
+    equation: 'CH₄ + 2Cl₂ → CH₂Cl₂ + 2HCl',
+    namedReaction: 'Радикальное хлорирование алканов',
+    note: 'При избытке хлора замещаются два атома водорода. Побочно — две молекулы HCl.',
   },
 
   // ── Глава 2. Алкены, алкины, арены ────────────────────────────────
@@ -121,10 +148,13 @@ export const RECIPES: Recipe[] = [
     chapter: 2,
     inputs: [{ item: 'ethane', qty: 1 }],
     output: { item: 'ethene', qty: 1 },
-    sell: 110,
-    requires: { heat: 1 },
-    equation: 'C₂H₆ →(t, Ni) C₂H₄ + H₂',
-    note: 'Дегидрирование этана — промышленный способ получения алкена.',
+    sell: 70,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 10,
+    byproducts: ['H₂'],
+    equation: 'C₂H₆ → C₂H₄ + H₂',
+    namedReaction: 'Дегидрирование алканов',
+    note: 'При 500–600 °C на никелевом катализаторе отщепляется водород.',
   },
   {
     id: 'propene',
@@ -133,9 +163,12 @@ export const RECIPES: Recipe[] = [
     chapter: 2,
     inputs: [{ item: 'propane', qty: 1 }],
     output: { item: 'propene', qty: 1 },
-    sell: 150,
-    requires: { heat: 1 },
-    equation: 'C₃H₈ →(t, Ni) C₃H₆ + H₂',
+    sell: 90,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 10,
+    byproducts: ['H₂'],
+    equation: 'C₃H₈ → C₃H₆ + H₂',
+    namedReaction: 'Дегидрирование алканов',
     note: 'Сырьё для полипропилена и изопропанола.',
   },
   {
@@ -145,10 +178,13 @@ export const RECIPES: Recipe[] = [
     chapter: 2,
     inputs: [{ item: 'methane', qty: 2 }],
     output: { item: 'ethyne', qty: 1 },
-    sell: 170,
-    requires: { heat: 2 },
-    equation: '2CH₄ →(1500 °C) C₂H₂ + 3H₂',
-    note: 'Пиролиз метана при 1500 °C — классический способ.',
+    sell: 100,
+    conditions: { ...noConditions, heat: 3 },
+    duration: 12,
+    byproducts: ['3 H₂'],
+    equation: '2CH₄ → C₂H₂ + 3H₂',
+    namedReaction: 'Пиролиз метана',
+    note: 'Пиролиз при 1500 °C; в игре — жёсткий нагрев в муфельной печи.',
   },
   {
     id: 'benzene',
@@ -157,10 +193,13 @@ export const RECIPES: Recipe[] = [
     chapter: 2,
     inputs: [{ item: 'ethyne', qty: 3 }],
     output: { item: 'benzene', qty: 1 },
-    sell: 480,
-    requires: { heat: 2, catalyst: true },
-    equation: '3C₂H₂ →(C, 600 °C) C₆H₆',
-    note: 'Тримеризация ацетилена на активированном угле.',
+    sell: 240,
+    conditions: { ...noConditions, heat: 3, catalyst: true },
+    duration: 16,
+    byproducts: [],
+    equation: '3C₂H₂ → C₆H₆',
+    namedReaction: 'Реакция Бертло (тримеризация ацетилена)',
+    note: 'Три молекулы ацетилена замыкаются в ароматическое кольцо на активированном угле.',
   },
   {
     id: 'chlorobenzene',
@@ -172,10 +211,13 @@ export const RECIPES: Recipe[] = [
       { item: 'Cl2', qty: 1 },
     ],
     output: { item: 'chlorobenzene', qty: 1 },
-    sell: 560,
-    requires: { catalyst: true },
-    equation: 'C₆H₆ + Cl₂ →(FeCl₃) C₆H₅Cl + HCl',
-    note: 'Электрофильное замещение в ароматическом кольце.',
+    sell: 280,
+    conditions: { ...noConditions, catalyst: true },
+    duration: 10,
+    byproducts: ['HCl'],
+    equation: 'C₆H₆ + Cl₂ → C₆H₅Cl + HCl',
+    namedReaction: 'Электрофильное хлорирование аренов',
+    note: 'Катализатор FeCl₃. Водород кольца уходит в HCl.',
   },
 
   // ── Глава 3. Спирты и фенолы ──────────────────────────────────────
@@ -189,10 +231,13 @@ export const RECIPES: Recipe[] = [
       { item: 'NaOH', qty: 1 },
     ],
     output: { item: 'methanol', qty: 1 },
-    sell: 190,
-    requires: { heat: 1 },
-    equation: 'CH₃Cl + NaOH →(H₂O, t) CH₃OH + NaCl',
-    note: 'Гидролиз хлорметана — лабораторный способ. Метанол — сильный яд.',
+    sell: 120,
+    conditions: { ...noConditions, heat: 2 },
+    duration: 8,
+    byproducts: ['NaCl'],
+    equation: 'CH₃Cl + NaOH → CH₃OH + NaCl',
+    namedReaction: 'Щелочной гидролиз галогеналкана',
+    note: 'Метанол — сильный яд. Побочный продукт — поваренная соль.',
   },
   {
     id: 'ethanol',
@@ -204,10 +249,13 @@ export const RECIPES: Recipe[] = [
       { item: 'H2O', qty: 1 },
     ],
     output: { item: 'ethanol', qty: 1 },
-    sell: 260,
-    requires: { catalyst: true },
-    equation: 'C₂H₄ + H₂O →(H₃PO₄) C₂H₅OH',
-    note: 'Гидратация этена идёт в присутствии фосфорной кислоты.',
+    sell: 170,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 9,
+    byproducts: [],
+    equation: 'C₂H₄ + H₂O → C₂H₅OH',
+    namedReaction: 'Гидратация алкенов (правило Марковникова)',
+    note: 'Фосфорная кислота как катализатор. Водород идёт к более гидрированному атому углерода.',
   },
   {
     id: 'propan2ol',
@@ -219,10 +267,28 @@ export const RECIPES: Recipe[] = [
       { item: 'H2O', qty: 1 },
     ],
     output: { item: 'propan2ol', qty: 1 },
-    sell: 320,
-    requires: { catalyst: true },
-    equation: 'C₃H₆ + H₂O →(H₃PO₄) CH₃–CH(OH)–CH₃',
+    sell: 200,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 9,
+    byproducts: [],
+    equation: 'C₃H₆ + H₂O → CH₃–CH(OH)–CH₃',
+    namedReaction: 'Гидратация алкенов (правило Марковникова)',
     note: 'Присоединение по Марковникову даёт вторичный спирт.',
+  },
+  {
+    id: 'diethylEther',
+    name: 'Диэтиловый эфир',
+    formula: 'C₂H₅OC₂H₅',
+    chapter: 3,
+    inputs: [{ item: 'ethanol', qty: 2 }],
+    output: { item: 'diethylEther', qty: 1 },
+    sell: 220,
+    conditions: { ...noConditions, heat: 2, catalyst: true, condenser: true },
+    duration: 10,
+    byproducts: ['H₂O'],
+    equation: '2C₂H₅OH → C₂H₅OC₂H₅ + H₂O',
+    namedReaction: 'Межмолекулярная дегидратация спиртов',
+    note: 'При 140 °C и серной кислоте две молекулы спирта соединяются в простой эфир.',
   },
   {
     id: 'phenol',
@@ -234,10 +300,13 @@ export const RECIPES: Recipe[] = [
       { item: 'NaOH', qty: 1 },
     ],
     output: { item: 'phenol', qty: 1 },
-    sell: 720,
-    requires: { heat: 3, catalyst: true },
-    equation: 'C₆H₅Cl + NaOH →(t, p) C₆H₅OH + NaCl',
-    note: 'Щелочной гидролиз хлорбензола требует высокой температуры и давления.',
+    sell: 480,
+    conditions: { ...noConditions, heat: 3, pressure: true },
+    duration: 16,
+    byproducts: ['NaCl'],
+    equation: 'C₆H₅Cl + NaOH → C₆H₅OH + NaCl',
+    namedReaction: 'Щелочной гидролиз хлорбензола',
+    note: 'Нужны высокая температура и давление — без автоклава реакция не пойдёт.',
   },
 
   // ── Глава 4. Альдегиды и карбоновые кислоты ──────────────────────
@@ -251,10 +320,13 @@ export const RECIPES: Recipe[] = [
       { item: 'O2', qty: 1 },
     ],
     output: { item: 'formaldehyde', qty: 2 },
-    sell: 330,
-    requires: { heat: 1, catalyst: true },
-    equation: '2CH₃OH + O₂ →(Ag, t) 2HCHO + 2H₂O',
-    note: 'Окисление метанола на серебряном катализаторе.',
+    sell: 260,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 10,
+    byproducts: ['2 H₂O'],
+    equation: '2CH₃OH + O₂ → 2HCHO + 2H₂O',
+    namedReaction: 'Каталитическое окисление метанола',
+    note: 'Серебряный катализатор при нагревании. Выход — две молекулы формальдегида.',
   },
   {
     id: 'ethanal',
@@ -266,10 +338,13 @@ export const RECIPES: Recipe[] = [
       { item: 'O2', qty: 1 },
     ],
     output: { item: 'ethanal', qty: 2 },
-    sell: 390,
-    requires: { heat: 1, catalyst: true },
-    equation: '2C₂H₅OH + O₂ →(Cu, t) 2CH₃CHO + 2H₂O',
-    note: 'Мягкое окисление этанола медью при нагревании.',
+    sell: 300,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 10,
+    byproducts: ['2 H₂O'],
+    equation: '2C₂H₅OH + O₂ → 2CH₃CHO + 2H₂O',
+    namedReaction: 'Каталитическое окисление этанола',
+    note: 'Мягкое окисление на медном катализаторе. Побочно образуется вода.',
   },
   {
     id: 'formicAcid',
@@ -281,10 +356,13 @@ export const RECIPES: Recipe[] = [
       { item: 'O2', qty: 1 },
     ],
     output: { item: 'formicAcid', qty: 2 },
-    sell: 470,
-    requires: { catalyst: true },
-    equation: '2HCHO + O₂ →(кат.) 2HCOOH',
-    note: 'Муравьиная кислота — единственная карбоновая с альдегидной группой.',
+    sell: 340,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 12,
+    byproducts: [],
+    equation: '2HCHO + O₂ → 2HCOOH',
+    namedReaction: 'Окисление альдегида',
+    note: 'Муравьиная кислота — единственная карбоновая кислота с альдегидной группой.',
   },
   {
     id: 'aceticAcid',
@@ -296,10 +374,13 @@ export const RECIPES: Recipe[] = [
       { item: 'O2', qty: 1 },
     ],
     output: { item: 'aceticAcid', qty: 2 },
-    sell: 540,
-    requires: { catalyst: true },
-    equation: '2CH₃CHO + O₂ →(кат.) 2CH₃COOH',
-    note: 'Стадия окисления этаналя в производстве уксусной кислоты.',
+    sell: 400,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 12,
+    byproducts: [],
+    equation: '2CH₃CHO + O₂ → 2CH₃COOH',
+    namedReaction: 'Окисление альдегида',
+    note: 'Вторая ступень окисления: альдегид превращается в карбоновую кислоту.',
   },
 
   // ── Глава 5. Сложные эфиры и азотсодержащие ──────────────────────
@@ -313,10 +394,13 @@ export const RECIPES: Recipe[] = [
       { item: 'methanol', qty: 1 },
     ],
     output: { item: 'methylAcetate', qty: 1 },
-    sell: 680,
-    requires: { catalyst: true, condenser: true },
-    equation: 'CH₃COOH + CH₃OH ⇄(H₂SO₄) CH₃COOCH₃ + H₂O',
-    note: 'Реакция этерификации обратима; серная кислота — катализатор.',
+    sell: 480,
+    conditions: { ...noConditions, heat: 2, catalyst: true, condenser: true },
+    duration: 12,
+    byproducts: ['H₂O'],
+    equation: 'CH₃COOH + CH₃OH ⇄ CH₃COOCH₃ + H₂O',
+    namedReaction: 'Реакция этерификации',
+    note: 'Обратимая реакция; серная кислота — катализатор, вода — побочный продукт.',
   },
   {
     id: 'ethylAcetate',
@@ -328,10 +412,13 @@ export const RECIPES: Recipe[] = [
       { item: 'ethanol', qty: 1 },
     ],
     output: { item: 'ethylAcetate', qty: 1 },
-    sell: 790,
-    requires: { catalyst: true, condenser: true },
-    equation: 'CH₃COOH + C₂H₅OH ⇄(H₂SO₄) CH₃COOC₂H₅ + H₂O',
-    note: 'Классический сложный эфир с фруктовым запахом.',
+    sell: 560,
+    conditions: { ...noConditions, heat: 2, catalyst: true, condenser: true },
+    duration: 12,
+    byproducts: ['H₂O'],
+    equation: 'CH₃COOH + C₂H₅OH ⇄ CH₃COOC₂H₅ + H₂O',
+    namedReaction: 'Реакция этерификации',
+    note: 'Классический сложный эфир с фруктовым запахом. Обратный процесс — гидролиз.',
   },
   {
     id: 'methylamine',
@@ -343,10 +430,13 @@ export const RECIPES: Recipe[] = [
       { item: 'NH3', qty: 2 },
     ],
     output: { item: 'methylamine', qty: 1 },
-    sell: 430,
-    requires: { heat: 1 },
+    sell: 320,
+    conditions: { ...noConditions, heat: 2 },
+    duration: 9,
+    byproducts: ['NH₄Cl'],
     equation: 'CH₃Cl + 2NH₃ → CH₃NH₂ + NH₄Cl',
-    note: 'Алкилирование аммиака хлорметаном.',
+    namedReaction: 'Алкилирование аммиака',
+    note: 'Избыток аммиака подавляет дальнейшее алкилирование. Побочно — хлорид аммония.',
   },
   {
     id: 'nitrobenzene',
@@ -358,10 +448,13 @@ export const RECIPES: Recipe[] = [
       { item: 'HNO3', qty: 1 },
     ],
     output: { item: 'nitrobenzene', qty: 1 },
-    sell: 640,
-    requires: { heat: 1, catalyst: true },
-    equation: 'C₆H₆ + HNO₃ →(H₂SO₄) C₆H₅NO₂ + H₂O',
-    note: 'Нитрование бензола смесью концентрированных кислот.',
+    sell: 430,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 12,
+    byproducts: ['H₂O'],
+    equation: 'C₆H₆ + HNO₃ → C₆H₅NO₂ + H₂O',
+    namedReaction: 'Нитрование бензола',
+    note: 'Нитрующая смесь: концентрированные HNO₃ и H₂SO₄. Вода — побочный продукт.',
   },
   {
     id: 'aniline',
@@ -373,10 +466,13 @@ export const RECIPES: Recipe[] = [
       { item: 'H2', qty: 3 },
     ],
     output: { item: 'aniline', qty: 1 },
-    sell: 900,
-    requires: { heat: 1, catalyst: true },
-    equation: 'C₆H₅NO₂ + 3H₂ →(кат., t) C₆H₅NH₂ + 2H₂O',
-    note: 'Восстановление нитробензола — реакция Зинина.',
+    sell: 650,
+    conditions: { ...noConditions, heat: 2, catalyst: true },
+    duration: 14,
+    byproducts: ['2 H₂O'],
+    equation: 'C₆H₅NO₂ + 3H₂ → C₆H₅NH₂ + 2H₂O',
+    namedReaction: 'Реакция Зинина',
+    note: 'Восстановление нитробензола водородом на катализаторе — промышленный способ получения анилина.',
   },
 ]
 
@@ -393,10 +489,5 @@ export const PRODUCTS: Product[] = RECIPES.map((recipe) => ({
 
 export const PRODUCT_BY_ID = new Map(PRODUCTS.map((product) => [product.id, product]))
 
-export function requirementLabels(requires: RecipeRequirement): string[] {
-  const labels: string[] = []
-  if (requires.heat) labels.push(`Нагрев ${HEAT_LABELS[requires.heat]}`)
-  if (requires.catalyst) labels.push('Катализатор')
-  if (requires.condenser) labels.push('Холодильник')
-  return labels
-}
+export const recipesByChapter = (chapter: number): Recipe[] =>
+  RECIPES.filter((recipe) => recipe.chapter === chapter)

@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { Chapter } from '../data/chapters'
-import { CHAPTERS } from '../data/chapters'
+import { CHAPTERS, type Chapter } from '../data/chapters'
 import { RECIPES } from '../data/recipes'
 import type { GameState } from '../game/types'
 import { fmt, money, plural } from '../game/format'
@@ -62,37 +61,53 @@ export function IntroModal({ open, onClose }: IntroModalProps) {
         <span className="eyebrow">Добро пожаловать в лабораторию</span>
         <h2 className="modal__title">Смена начинается</h2>
         <p className="modal__text">
-          Ты — лаборант неоновой лаборатории. Синтезируй органические вещества,
-          продавай их и открывай всё более сложные реакции.
+          Ты — лаборант неоновой лаборатории. Здесь не получится нажать одну кнопку:
+          реакцию нужно собрать самому, как в уравнении из справочника.
         </p>
 
         <ol className="intro__steps">
           <li>
             <span className="intro__num">01</span>
             <div>
-              <b>Синтезируй</b>
-              <small>Покупай сырьё и собирай молекулы по уравнениям реакций.</small>
+              <b>Собери реакцию</b>
+              <small>
+                Добавь реагенты в колбу и выставь условия: нагрев, катализатор, УФ, давление.
+              </small>
             </div>
           </li>
           <li>
             <span className="intro__num">02</span>
             <div>
-              <b>Продавай</b>
-              <small>Выручка открывает новые главы и более ценные вещества.</small>
+              <b>Дождись результата</b>
+              <small>
+                У каждой реакции есть таймер. Можно уйти на другие экраны — процесс не
+                остановится.
+              </small>
             </div>
           </li>
           <li>
             <span className="intro__num">03</span>
             <div>
-              <b>Прокачивайся</b>
-              <small>Покупай горелки и катализаторы, проходи викторину за бонусы.</small>
+              <b>Продавай и закрывай заказы</b>
+              <small>
+                Три контракта висят одновременно и платят в 2–3 раза дороже рынка.
+              </small>
+            </div>
+          </li>
+          <li>
+            <span className="intro__num">04</span>
+            <div>
+              <b>Открывай главы</b>
+              <small>
+                Следующая глава открывается, когда синтезированы все вещества текущей.
+              </small>
             </div>
           </li>
         </ol>
 
         <div className="intro__hint">
-          Прогресс сохраняется на устройстве. Добавь игру на главный экран — и она
-          будет работать офлайн.
+          Справочник доступен в любой момент: реакции, условия, побочные продукты и именные
+          реакции. Прогресс сохраняется на устройстве.
         </div>
 
         <button type="button" className="btn btn--primary btn--block" onClick={onClose}>
@@ -120,10 +135,13 @@ export function LevelUpModal({ chapter, onClose }: LevelUpModalProps) {
           </div>
           <span className="eyebrow">Глава {chapter.id} открыта</span>
           <h2 className="modal__title">{chapter.title}</h2>
-          <p className="modal__text">{chapter.tip}</p>
+          <p className="modal__text">
+            Все вещества предыдущей главы синтезированы. Новые вещества открылись в
+            справочнике — проверь условия и докупи недостающее оборудование.
+          </p>
 
           <div className="levelup__list">
-            <span className="levelup__label">Новые реакции</span>
+            <span className="levelup__label">Новые вещества</span>
             {recipes.map((recipe) => (
               <div className="levelup__item" key={recipe.id}>
                 <span className="formula-chip formula-chip--sm">{recipe.formula}</span>
@@ -134,7 +152,7 @@ export function LevelUpModal({ chapter, onClose }: LevelUpModalProps) {
           </div>
 
           <div className="levelup__goal">
-            Цель главы — {money(chapter.goal)} выручки
+            Синтезируй все {recipes.length} веществ, чтобы открыть следующую главу.
           </div>
 
           <button type="button" className="btn btn--primary btn--block" onClick={onClose}>
@@ -153,6 +171,7 @@ interface VictoryModalProps {
 }
 
 export function VictoryModal({ open, state, onClose }: VictoryModalProps) {
+  const revenue = state.salesEarned + state.orderEarned
   return (
     <Modal open={open} onClose={onClose} label="Курс пройден" dismissible={false}>
       <div className="victory">
@@ -162,13 +181,13 @@ export function VictoryModal({ open, state, onClose }: VictoryModalProps) {
         <span className="eyebrow">Все {CHAPTERS.length} глав закрыты</span>
         <h2 className="modal__title">Курс пройден</h2>
         <p className="modal__text">
-          Ты прошёл органическую химию 10 класса: от метана до анилина. Лаборатория
-          работает на полную мощность.
+          Ты синтезировал всю органику 10 класса: от метана до анилина. Лаборатория
+          работает на полную мощность, а автоматизация больше не требует оператора.
         </p>
 
         <div className="victory__stats">
           <div>
-            <b>{fmt(state.salesEarned)} ₽</b>
+            <b>{fmt(revenue)} ₽</b>
             <span>выручка</span>
           </div>
           <div>
@@ -176,8 +195,8 @@ export function VictoryModal({ open, state, onClose }: VictoryModalProps) {
             <span>{plural(state.crafted, 'синтез', 'синтеза', 'синтезов')}</span>
           </div>
           <div>
-            <b>{state.quiz.correct}</b>
-            <span>верных ответов</span>
+            <b>{state.ordersFilled}</b>
+            <span>заказов</span>
           </div>
         </div>
 

@@ -1,13 +1,14 @@
 import { fmt } from '../game/format'
-import { AtomMark, SoundOffIcon, SoundOnIcon } from './Icons'
+import { AtomMark, QuizIcon, SoundOffIcon, SoundOnIcon } from './Icons'
 
 interface HeaderProps {
   money: number
   sound: boolean
   onToggleSound: () => void
+  onOpenQuiz: () => void
 }
 
-export function Header({ money, sound, onToggleSound }: HeaderProps) {
+export function Header({ money, sound, onToggleSound, onOpenQuiz }: HeaderProps) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -21,6 +22,15 @@ export function Header({ money, sound, onToggleSound }: HeaderProps) {
       </div>
 
       <div className="topbar__right">
+        <button
+          type="button"
+          className="icon-btn icon-btn--quiz"
+          onClick={onOpenQuiz}
+          aria-label="Открыть викторину"
+          title="Викторина"
+        >
+          <QuizIcon size={20} />
+        </button>
         <button
           type="button"
           className="icon-btn"
