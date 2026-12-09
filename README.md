@@ -7,7 +7,7 @@
 
 **Стек:** React 18 + TypeScript + Vite + PWA (vite-plugin-pwa).
 **Платформа:** мобильный браузер, установка на главный экран, офлайн-режим.
-**Деплой:** GitHub Pages (готовый GitHub Actions workflow в комплекте).
+**Деплой:** GitHub Pages (ветка `gh-pages`, опциональный Actions workflow в `deploy/`).
 
 | Лаборатория | Викторина |
 | --- | --- |
