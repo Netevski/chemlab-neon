@@ -25,6 +25,7 @@ import {
   missingEquipment,
   ownedFlaskCount,
   quizReward,
+  reducer,
   rerollMarket,
   sell,
   sellUnitPrice,
@@ -519,5 +520,28 @@ describe('ежедневные задания и достижения', () => {
     expect(unlockedAchievements(fresh()).map((a) => a.id)).not.toContain('first-synth')
     const played = { ...fresh(), crafted: 1 }
     expect(unlockedAchievements(played).map((a) => a.id)).toContain('first-synth')
+  })
+})
+
+describe('настройки оформления', () => {
+  it('по умолчанию анимации, свечение и лента включены', () => {
+    const state = fresh()
+    expect(state.settings.animations).toBe(true)
+    expect(state.settings.glow).toBe(true)
+    expect(state.settings.ticker).toBe(true)
+    expect(state.settings.tickerSpeed).toBe('normal')
+    expect(state.settings.accent).toBe('#22e0ff')
+    expect(state.settings.compact).toBe(false)
+  })
+
+  it('SET_SETTINGS мерджит изменения и сохраняет остальные', () => {
+    const next = reducer(fresh(), {
+      type: 'SET_SETTINGS',
+      settings: { compact: true, tickerSpeed: 'slow', accent: '#ff4ecd' },
+    })
+    expect(next.settings.compact).toBe(true)
+    expect(next.settings.tickerSpeed).toBe('slow')
+    expect(next.settings.accent).toBe('#ff4ecd')
+    expect(next.settings.animations).toBe(true)
   })
 })

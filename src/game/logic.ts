@@ -22,9 +22,19 @@ import type {
   EquipmentState,
   GameState,
   Order,
+  VisualSettings,
 } from './types'
 
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
+
+export const DEFAULT_SETTINGS: VisualSettings = {
+  animations: true,
+  glow: true,
+  ticker: true,
+  tickerSpeed: 'normal',
+  accent: '#22e0ff',
+  compact: false,
+}
 export const SAVE_KEY = 'chemlab-neon-save-v1'
 export const START_MONEY = 250
 export const ORDER_SLOTS = 3
@@ -82,6 +92,7 @@ export function createInitialState(now = Date.now()): GameState {
     marketEvent: 'Рынок лаборатории спокоен. Пока что.',
     reputation: 50,
     daily: freshDaily(now),
+    settings: { ...DEFAULT_SETTINGS },
     quizEarned: 0,
     quiz: { correct: 0, wrong: 0, bestStreak: 0 },
     seenIntro: false,
@@ -806,6 +817,7 @@ export type Action =
   | { type: 'SELL_ALL' }
   | { type: 'ANSWER_QUIZ'; correct: boolean; reward: number; streak: number }
   | { type: 'CLAIM_DAILY' }
+  | { type: 'SET_SETTINGS'; settings: Partial<VisualSettings> }
   | { type: 'SKIP_INTRO' }
   | { type: 'SEEN_VICTORY' }
   | { type: 'TOGGLE_SOUND' }
@@ -854,6 +866,8 @@ export function reducer(state: GameState, action: Action): GameState {
       }
     case 'CLAIM_DAILY':
       return claimDaily(state)
+    case 'SET_SETTINGS':
+      return { ...state, settings: { ...state.settings, ...action.settings } }
     case 'SKIP_INTRO':
       return { ...state, seenIntro: true }
     case 'SEEN_VICTORY':

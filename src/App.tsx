@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import { ACHIEVEMENTS } from './data/achievements'
 import { chapterById, MAX_CHAPTER } from './data/chapters'
 import { EQUIPMENT_BY_ID, type EquipmentId } from './data/equipment'
@@ -20,7 +27,7 @@ import {
 import { loadState, saveState } from './game/storage'
 import { money } from './game/format'
 import { playSfx } from './game/sound'
-import type { Conditions, Tab, ToastKind } from './game/types'
+import type { Conditions, Tab, ToastKind, VisualSettings } from './game/types'
 import { AnalysisScreen } from './components/AnalysisScreen'
 import { BottomNav } from './components/BottomNav'
 import { Header } from './components/Header'
@@ -30,7 +37,12 @@ import { ReferenceScreen } from './components/ReferenceScreen'
 import { StandScreen } from './components/StandScreen'
 import { SynthesisScreen } from './components/SynthesisScreen'
 import { QuizScreen } from './components/QuizScreen'
-import { IntroModal, LevelUpModal, VictoryModal } from './components/Modals'
+import {
+  IntroModal,
+  LevelUpModal,
+  SettingsModal,
+  VictoryModal,
+} from './components/Modals'
 
 interface Toast {
   id: number
@@ -45,6 +57,7 @@ export default function App() {
   const [introOpen, setIntroOpen] = useState(!state.seenIntro)
   const [levelUpChapter, setLevelUpChapter] = useState<number | null>(null)
   const [victoryOpen, setVictoryOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const toastId = useRef(0)
   const stateRef = useRef(state)
@@ -273,6 +286,11 @@ export default function App() {
     sfx(correct ? 'correct' : 'error')
   }
 
+  const handleSettingsChange = (patch: Partial<VisualSettings>) => {
+    dispatch({ type: 'SET_SETTINGS', settings: patch })
+    sfx('click')
+  }
+
   const handleReset = () => {
     const confirmed = window.confirm(
       'Сбросить весь прогресс? Кредиты, склад, оборудование и заказы будут обнулены.',
@@ -297,8 +315,19 @@ export default function App() {
     sfx('click')
   }
 
+  const settingsClasses = [
+    'app',
+    state.settings.animations ? '' : 'app--no-motion',
+    state.settings.glow ? '' : 'app--low-glow',
+    state.settings.compact ? 'app--compact' : '',
+    `app--ticker-${state.settings.tickerSpeed}`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const appStyle = { '--cyan': state.settings.accent } as CSSProperties
+
   return (
-    <div className="app">
+    <div className={settingsClasses} style={appStyle}>
       <div className="app-fx" aria-hidden="true" />
 
       <Header
@@ -307,6 +336,7 @@ export default function App() {
         sound={state.sound}
         onToggleSound={() => dispatch({ type: 'TOGGLE_SOUND' })}
         onOpenQuiz={() => setTab('quiz')}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <main className="app-main" key={tab}>
@@ -373,6 +403,12 @@ export default function App() {
         </div>
       )}
 
+      <SettingsModal
+        open={settingsOpen}
+        settings={state.settings}
+        onClose={() => setSettingsOpen(false)}
+        onChange={handleSettingsChange}
+      />
       <IntroModal open={introOpen} onClose={closeIntro} />
       <LevelUpModal
         chapter={levelUpChapter ? chapterById(levelUpChapter) : null}

@@ -3523,3 +3523,289 @@ p {
     font-size: 8.5px;
   }
 }
+
+/* ── v5: анимации и настройки оформления ────────────────────────── */
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes icon-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shake-x {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+}
+
+@keyframes floaty {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes flip-in {
+  from {
+    opacity: 0.4;
+    transform: perspective(700px) rotateX(72deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(700px) rotateX(0deg);
+  }
+}
+
+@keyframes timer-shine {
+  from { background-position: 200% 0; }
+  to { background-position: 0 0; }
+}
+
+.reference-list > *,
+.orders-list > *,
+.inventory > *,
+.shop-list > *,
+.gear-list > *,
+.auto-list > *,
+.achievements__grid > * {
+  animation: card-in 0.45s ease both;
+}
+
+.reference-list > *:nth-child(2),
+.orders-list > *:nth-child(2),
+.inventory > *:nth-child(2),
+.shop-list > *:nth-child(2),
+.gear-list > *:nth-child(2),
+.auto-list > *:nth-child(2),
+.achievements__grid > *:nth-child(2) { animation-delay: 0.05s; }
+
+.reference-list > *:nth-child(3),
+.orders-list > *:nth-child(3),
+.inventory > *:nth-child(3),
+.shop-list > *:nth-child(3),
+.gear-list > *:nth-child(3),
+.auto-list > *:nth-child(3),
+.achievements__grid > *:nth-child(3) { animation-delay: 0.1s; }
+
+.reference-list > *:nth-child(4),
+.orders-list > *:nth-child(4),
+.inventory > *:nth-child(4),
+.shop-list > *:nth-child(4),
+.gear-list > *:nth-child(4),
+.auto-list > *:nth-child(4),
+.achievements__grid > *:nth-child(4) { animation-delay: 0.15s; }
+
+.reference-list > *:nth-child(5),
+.orders-list > *:nth-child(5),
+.inventory > *:nth-child(5),
+.shop-list > *:nth-child(5),
+.gear-list > *:nth-child(5),
+.auto-list > *:nth-child(5),
+.achievements__grid > *:nth-child(5) { animation-delay: 0.2s; }
+
+.reference-list > *:nth-child(6),
+.orders-list > *:nth-child(6),
+.inventory > *:nth-child(6),
+.shop-list > *:nth-child(6),
+.gear-list > *:nth-child(6),
+.auto-list > *:nth-child(6),
+.achievements__grid > *:nth-child(6) { animation-delay: 0.25s; }
+
+.reference-list > *:nth-child(n + 7),
+.orders-list > *:nth-child(n + 7),
+.inventory > *:nth-child(n + 7),
+.shop-list > *:nth-child(n + 7),
+.gear-list > *:nth-child(n + 7),
+.auto-list > *:nth-child(n + 7),
+.achievements__grid > *:nth-child(n + 7) { animation-delay: 0.3s; }
+
+.reference-card,
+.order-card,
+.gear,
+.recipe-card {
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reference-card:hover,
+  .order-card:hover,
+  .gear:hover,
+  .recipe-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(34, 224, 255, 0.35);
+  }
+}
+
+.timer__fill {
+  background: linear-gradient(90deg, var(--accent), #ffffffd9, var(--accent));
+  background-size: 200% 100%;
+  animation: timer-shine 1.5s linear infinite;
+}
+
+.quiz-option.is-wrong {
+  animation: shake-x 0.3s ease;
+}
+
+.analysis-flask svg {
+  animation: floaty 3s ease-in-out infinite;
+}
+
+.flashcard {
+  animation: flip-in 0.35s ease both;
+  transform-origin: center center;
+}
+
+.intro__badge,
+.levelup__icon,
+.victory__icon,
+.achievement.is-unlocked .achievement__icon {
+  animation: icon-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+}
+
+.nav-btn__icon {
+  transition: transform 0.18s ease;
+}
+
+.nav-btn.is-active .nav-btn__icon {
+  transform: translateY(-1px) scale(1.08);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.setting-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.setting-row b {
+  font-size: 12.5px;
+}
+
+.setting-row small {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted-2);
+}
+
+.setting-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.accent-swatches {
+  display: flex;
+  gap: 8px;
+}
+
+.accent-swatch {
+  width: 34px;
+  height: 34px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.accent-swatch.is-active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15), 0 0 16px currentColor;
+  transform: scale(1.1);
+}
+
+.app--no-motion *,
+.app--no-motion *::before,
+.app--no-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.app--low-glow *,
+.app--low-glow *::before,
+.app--low-glow *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+.app--low-glow svg {
+  filter: none !important;
+}
+
+.app--ticker-fast .news-ticker__track {
+  animation-duration: 72s;
+}
+
+.app--ticker-slow .news-ticker__track {
+  animation-duration: 180s;
+}
+
+.app--compact .app-main {
+  padding: 11px 12px 18px;
+}
+
+.app--compact .screen {
+  gap: 11px;
+}
+
+.app--compact .reference-card,
+.app--compact .order-card,
+.app--compact .gear,
+.app--compact .recipe-card,
+.app--compact .constructor,
+.app--compact .chapter-checklist,
+.app--compact .daily-card,
+.app--compact .analysis-card {
+  padding: 11px;
+}
+
+.app--compact .btn--block {
+  padding: 10px 14px;
+}
+
+@media (max-width: 359px) {
+  .accent-swatch {
+    width: 30px;
+    height: 30px;
+  }
+}

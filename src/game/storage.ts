@@ -1,11 +1,12 @@
 import { INITIAL_EQUIPMENT } from '../data/equipment'
 import {
   createInitialState,
+  DEFAULT_SETTINGS,
   refillOrders,
   SAVE_KEY,
   SAVE_VERSION,
 } from './logic'
-import type { ActiveReaction, GameState } from './types'
+import type { ActiveReaction, GameState, TickerSpeed, VisualSettings } from './types'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -112,6 +113,32 @@ export function loadState(): GameState {
       ? Math.max(0, Math.min(100, Math.floor(reputationRaw)))
       : fallback.reputation
     const marketUpdatedAt = Number(parsed.marketUpdatedAt)
+    const settingsRaw = isRecord(parsed.settings) ? parsed.settings : {}
+    const tickerSpeed: TickerSpeed =
+      settingsRaw.tickerSpeed === 'fast' || settingsRaw.tickerSpeed === 'slow'
+        ? settingsRaw.tickerSpeed
+        : DEFAULT_SETTINGS.tickerSpeed
+    const settings: VisualSettings = {
+      animations:
+        typeof settingsRaw.animations === 'boolean'
+          ? settingsRaw.animations
+          : DEFAULT_SETTINGS.animations,
+      glow:
+        typeof settingsRaw.glow === 'boolean' ? settingsRaw.glow : DEFAULT_SETTINGS.glow,
+      ticker:
+        typeof settingsRaw.ticker === 'boolean'
+          ? settingsRaw.ticker
+          : DEFAULT_SETTINGS.ticker,
+      tickerSpeed,
+      accent:
+        typeof settingsRaw.accent === 'string' && settingsRaw.accent.startsWith('#')
+          ? settingsRaw.accent
+          : DEFAULT_SETTINGS.accent,
+      compact:
+        typeof settingsRaw.compact === 'boolean'
+          ? settingsRaw.compact
+          : DEFAULT_SETTINGS.compact,
+    }
 
     const state: GameState = {
       ...fallback,
@@ -130,6 +157,7 @@ export function loadState(): GameState {
           : fallback.marketEvent,
       reputation,
       daily,
+      settings,
       auto,
       quiz,
     }

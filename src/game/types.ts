@@ -48,6 +48,17 @@ export interface Order {
   chainTotal?: number
 }
 
+export type TickerSpeed = 'fast' | 'normal' | 'slow'
+
+export interface VisualSettings {
+  animations: boolean
+  glow: boolean
+  ticker: boolean
+  tickerSpeed: TickerSpeed
+  accent: string
+  compact: boolean
+}
+
 export interface DailyState {
   date: string
   craft: number
@@ -95,6 +106,7 @@ export interface GameState {
   /** Репутация лаборатории 0–100, влияет на награды заказов. */
   reputation: number
   daily: DailyState
+  settings: VisualSettings
   quizEarned: number
   quiz: QuizStats
   seenIntro: boolean

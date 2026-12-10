@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CHAPTERS, type Chapter } from '../data/chapters'
 import { RECIPES } from '../data/recipes'
-import type { GameState } from '../game/types'
+import type { GameState, TickerSpeed, VisualSettings } from '../game/types'
 import { fmt, money, plural } from '../game/format'
 import { AtomMark, CheckIcon, SparkIcon } from './Icons'
 
@@ -202,6 +202,133 @@ export function VictoryModal({ open, state, onClose }: VictoryModalProps) {
 
         <button type="button" className="btn btn--primary btn--block" onClick={onClose}>
           Продолжить эксперименты
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
+const ACCENT_PRESETS: { label: string; color: string }[] = [
+  { label: 'Неон', color: '#22e0ff' },
+  { label: 'Лайм', color: '#b6ff3c' },
+  { label: 'Маджента', color: '#ff4ecd' },
+  { label: 'Янтарь', color: '#ffc94d' },
+  { label: 'Сирень', color: '#a78bfa' },
+]
+
+const TICKER_SPEEDS: { id: TickerSpeed; label: string }[] = [
+  { id: 'fast', label: 'Быстро' },
+  { id: 'normal', label: 'Обычная' },
+  { id: 'slow', label: 'Медленно' },
+]
+
+interface SettingRowProps {
+  label: string
+  description: string
+  value: boolean
+  onToggle: () => void
+}
+
+function SettingRow({ label, description, value, onToggle }: SettingRowProps) {
+  return (
+    <div className="setting-row">
+      <div>
+        <b>{label}</b>
+        <small>{description}</small>
+      </div>
+      <button
+        type="button"
+        className={`switch${value ? ' is-on' : ''}`}
+        onClick={onToggle}
+        aria-pressed={value}
+        aria-label={label}
+      >
+        <span />
+      </button>
+    </div>
+  )
+}
+
+interface SettingsModalProps {
+  open: boolean
+  settings: VisualSettings
+  onClose: () => void
+  onChange: (patch: Partial<VisualSettings>) => void
+}
+
+export function SettingsModal({ open, settings, onClose, onChange }: SettingsModalProps) {
+  return (
+    <Modal open={open} onClose={onClose} label="Настройки оформления">
+      <div className="settings">
+        <span className="eyebrow">Оформление лаборатории</span>
+        <h2 className="modal__title">Настройки вида</h2>
+        <p className="modal__text">
+          Настройки сохраняются на устройстве вместе с прогрессом.
+        </p>
+
+        <div className="settings__list">
+          <SettingRow
+            label="Анимации"
+            description="Плавные появления, тряска ошибки и мерцание таймеров"
+            value={settings.animations}
+            onToggle={() => onChange({ animations: !settings.animations })}
+          />
+          <SettingRow
+            label="Неоновое свечение"
+            description="Тени и подсветка кнопок, кошелька и карточек"
+            value={settings.glow}
+            onToggle={() => onChange({ glow: !settings.glow })}
+          />
+          <SettingRow
+            label="Компактный интерфейс"
+            description="Меньше отступы — больше информации на экране"
+            value={settings.compact}
+            onToggle={() => onChange({ compact: !settings.compact })}
+          />
+          <SettingRow
+            label="Новостная лента"
+            description="Бегущая строка с фактами под верхней панелью"
+            value={settings.ticker}
+            onToggle={() => onChange({ ticker: !settings.ticker })}
+          />
+        </div>
+
+        <div className="setting-block">
+          <span className="palette__label">Скорость ленты</span>
+          <div className="segmented segmented--three">
+            {TICKER_SPEEDS.map((speed) => (
+              <button
+                key={speed.id}
+                type="button"
+                className={`segmented__btn${settings.tickerSpeed === speed.id ? ' is-active' : ''}`}
+                disabled={!settings.ticker}
+                onClick={() => onChange({ tickerSpeed: speed.id })}
+              >
+                {speed.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="setting-block">
+          <span className="palette__label">Акцентный цвет</span>
+          <div className="accent-swatches">
+            {ACCENT_PRESETS.map((preset) => (
+              <button
+                key={preset.color}
+                type="button"
+                className={`accent-swatch${settings.accent === preset.color ? ' is-active' : ''}`}
+                style={{ background: preset.color }}
+                onClick={() => onChange({ accent: preset.color })}
+                aria-label={`Акцент: ${preset.label}`}
+                title={preset.label}
+              />
+            ))}
+          </div>
+        </div>
+
+        <button type="button" className="btn btn--primary btn--block" onClick={onClose}>
+          Готово
         </button>
       </div>
     </Modal>

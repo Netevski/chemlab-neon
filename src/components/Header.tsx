@@ -1,6 +1,6 @@
 import { fmt } from '../game/format'
 import type { GameState } from '../game/types'
-import { AtomMark, QuizIcon, SoundOffIcon, SoundOnIcon } from './Icons'
+import { AtomMark, GearIcon, QuizIcon, SoundOffIcon, SoundOnIcon } from './Icons'
 import { NewsTicker } from './NewsTicker'
 
 interface HeaderProps {
@@ -9,9 +9,17 @@ interface HeaderProps {
   sound: boolean
   onToggleSound: () => void
   onOpenQuiz: () => void
+  onOpenSettings: () => void
 }
 
-export function Header({ state, money, sound, onToggleSound, onOpenQuiz }: HeaderProps) {
+export function Header({
+  state,
+  money,
+  sound,
+  onToggleSound,
+  onOpenQuiz,
+  onOpenSettings,
+}: HeaderProps) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -25,6 +33,15 @@ export function Header({ state, money, sound, onToggleSound, onOpenQuiz }: Heade
       </div>
 
       <div className="topbar__right">
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenSettings}
+          aria-label="Настройки оформления"
+          title="Настройки оформления"
+        >
+          <GearIcon size={20} />
+        </button>
         <button
           type="button"
           className="icon-btn icon-btn--quiz"
@@ -51,7 +68,7 @@ export function Header({ state, money, sound, onToggleSound, onOpenQuiz }: Heade
         </div>
       </div>
 
-      <NewsTicker state={state} />
+      {state.settings.ticker && <NewsTicker state={state} />}
     </header>
   )
 }
