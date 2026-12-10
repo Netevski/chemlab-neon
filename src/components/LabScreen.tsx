@@ -1,12 +1,15 @@
 import type { CSSProperties } from 'react'
+import { ACHIEVEMENTS } from '../data/achievements'
 import { MAX_CHAPTER } from '../data/chapters'
 import { PRODUCTS, RECIPE_BY_ID } from '../data/recipes'
 import {
+  DAILY_REWARD,
   chapterComplete,
   chapterProgress,
   chapterRecipes,
   completedChapters,
   currentChapter,
+  dailyComplete,
   sellUnitPrice,
 } from '../game/logic'
 import { fmt, money, plural } from '../game/format'
@@ -18,6 +21,7 @@ import {
   CheckIcon,
   ClipboardIcon,
   FlaskIcon,
+  LockIcon,
   QuizIcon,
   SparkIcon,
 } from './Icons'
@@ -31,6 +35,8 @@ interface LabScreenProps {
   onGoSynthesis: () => void
   onGoOrders: () => void
   onOpenQuiz: () => void
+  onOpenAnalysis: () => void
+  onClaimDaily: () => void
 }
 
 export function LabScreen({
@@ -42,12 +48,21 @@ export function LabScreen({
   onGoSynthesis,
   onGoOrders,
   onOpenQuiz,
+  onOpenAnalysis,
+  onClaimDaily,
 }: LabScreenProps) {
   const chapter = currentChapter(state)
   const progress = chapterProgress(state, chapter.id)
   const complete = chapterComplete(state, chapter.id)
   const completed = completedChapters(state)
-  const activeRecipe = state.active ? RECIPE_BY_ID.get(state.active.recipeId) : null
+  const activeReactions = Object.entries(state.reactions)
+    .map(([index, reaction]) => ({
+      index: Number(index),
+      reaction,
+      recipe: RECIPE_BY_ID.get(reaction.recipeId),
+    }))
+    .filter((item) => item.recipe)
+    .sort((a, b) => a.index - b.index)
   const autoRecipe = state.auto.current ? RECIPE_BY_ID.get(state.auto.current.recipeId) : null
   const accentStyle = { '--accent': chapter.accent } as CSSProperties
 
@@ -60,6 +75,10 @@ export function LabScreen({
   )
   const orderValue = state.orders.reduce((sum, order) => sum + order.reward, 0)
   const allDone = completed >= MAX_CHAPTER
+  const dailyDone = dailyComplete(state)
+  const unlockedAchievementIds = new Set(
+    ACHIEVEMENTS.filter((achievement) => achievement.test(state)).map((a) => a.id),
+  )
 
   return (
     <section className="screen screen--lab">
@@ -112,7 +131,9 @@ export function LabScreen({
           <span className="eyebrow">Лабораторный стенд</span>
           <span className="bench-status">
             <span className="bench-status__dot" />
-            {state.active ? 'РЕАКЦИЯ ИДЁТ' : 'ГОТОВ'}
+            {activeReactions.length > 0
+              ? `РЕАКЦИЙ: ${activeReactions.length}`
+              : 'ГОТОВ'}
           </span>
         </div>
 
@@ -120,13 +141,17 @@ export function LabScreen({
           <FlaskArt accent={chapter.accent} />
         </div>
 
-        {state.active && activeRecipe ? (
-          <ReactionTimer
-            reaction={state.active}
-            title={activeRecipe.name}
-            subtitle="Синтез идёт на стенде. Можно переключиться на другие экраны."
-            accent={chapter.accent}
-          />
+        {activeReactions.length > 0 ? (
+          activeReactions.map(({ index, reaction, recipe }) => (
+            <ReactionTimer
+              key={index}
+              reaction={reaction}
+              title={`Колба ${index + 1}: ${recipe!.name}${reaction.qty > 1 ? ` ×${reaction.qty}` : ''}`}
+              subtitle="Синтез идёт на стенде. Можно переключиться на другие экраны."
+              accent={chapter.accent}
+              compact={activeReactions.length > 1}
+            />
+          ))
         ) : (
           <div className="bench-card__idle">
             <span>Установка для получения газов · активна</span>
@@ -218,6 +243,9 @@ export function LabScreen({
           <FlaskIcon size={14} />
           Играть
         </button>
+        <button type="button" className="btn btn--ghost btn--xs" onClick={onOpenAnalysis}>
+          Проба
+        </button>
       </div>
 
       <div className="tip-card" style={accentStyle}>
@@ -246,6 +274,66 @@ export function LabScreen({
         <div>
           <b>{state.quiz.correct}</b>
           <span>верных</span>
+        </div>
+      </div>
+
+      <div className="daily-card">
+        <div className="daily-card__head">
+          <span className="eyebrow">Ежедневное задание</span>
+          <span className={`badge${state.daily.claimed || dailyDone ? ' badge--ok' : ''}`}>
+            {state.daily.claimed ? 'Получено' : dailyDone ? 'Готово' : 'В работе'}
+          </span>
+        </div>
+        {[
+          { label: 'Синтезировать вещества', value: state.daily.craft, goal: 3 },
+          { label: 'Сдать заказ', value: state.daily.orders, goal: 1 },
+          { label: 'Верно ответить в викторине', value: state.daily.quiz, goal: 5 },
+        ].map((task) => (
+          <div className={`daily-row${task.value >= task.goal ? ' is-done' : ''}`} key={task.label}>
+            <span>{task.value >= task.goal ? <CheckIcon size={13} /> : <span className="daily-row__dot" />}</span>
+            <span className="daily-row__label">{task.label}</span>
+            <b>
+              {Math.min(task.value, task.goal)}/{task.goal}
+            </b>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn--primary btn--block"
+          disabled={state.daily.claimed || !dailyDone}
+          onClick={onClaimDaily}
+        >
+          {state.daily.claimed
+            ? 'Награда получена'
+            : dailyDone
+              ? `Забрать ${money(DAILY_REWARD)}`
+              : `Награда: ${money(DAILY_REWARD)}`}
+        </button>
+      </div>
+
+      <div className="achievements">
+        <div className="section-head">
+          <h2>Достижения</h2>
+          <span className="badge">
+            {unlockedAchievementIds.size}/{ACHIEVEMENTS.length}
+          </span>
+        </div>
+        <div className="achievements__grid">
+          {ACHIEVEMENTS.map((achievement) => {
+            const unlocked = unlockedAchievementIds.has(achievement.id)
+            return (
+              <div
+                className={`achievement${unlocked ? ' is-unlocked' : ''}`}
+                key={achievement.id}
+                title={achievement.description}
+              >
+                <span className="achievement__icon">
+                  {unlocked ? <CheckIcon size={13} /> : <LockIcon size={12} />}
+                </span>
+                <span className="achievement__name">{achievement.name}</span>
+              </div>
+            )
+          })}
         </div>
       </div>
 

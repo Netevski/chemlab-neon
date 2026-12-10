@@ -10,6 +10,7 @@ import {
   hasEquipment,
   itemFormula,
   itemName,
+  ownedFlaskCount,
   type MixResult,
 } from '../game/logic'
 import type { Conditions, GameState } from '../game/types'
@@ -19,6 +20,7 @@ import {
   CatalystIcon,
   CheckIcon,
   FireIcon,
+  FlaskIcon,
   GaugeIcon,
   LockIcon,
   MinusIcon,
@@ -31,10 +33,25 @@ import {
 
 interface SynthesisScreenProps {
   state: GameState
-  onStart: (mix: Record<string, number>, conditions: Conditions) => MixResult
+  onStart: (
+    flaskIndex: number,
+    mix: Record<string, number>,
+    conditions: Conditions,
+    batchQty: number,
+  ) => MixResult
   onToggleAuto: (recipeId: string) => void
   onOpenReference: () => void
+  onOpenStand: () => void
 }
+
+interface FlaskDraft {
+  mix: Record<string, number>
+  conditions: Conditions
+  batchQty: number
+}
+
+const BATCH_PRESETS = [1, 5, 10, 25] as const
+const MAX_BATCH = 100
 
 const DEFAULT_CONDITIONS: Conditions = {
   heat: 0,
@@ -47,17 +64,26 @@ const DEFAULT_CONDITIONS: Conditions = {
 const HEAT_EQUIPMENT = ['', 'burner', 'bunsen', 'muffle'] as const
 const HEAT_NAMES = ['Без нагрева', 'Спиртовка', 'Горелка Бунзена', 'Муфельная печь']
 
-function feedbackFor(result: MixResult): { kind: 'ok' | 'err'; text: string } | null {
+function feedbackFor(
+  result: MixResult,
+  batchQty = 1,
+): { kind: 'ok' | 'err'; text: string } | null {
   switch (result.status) {
-    case 'ok':
+    case 'ok': {
+      const total = result.recipe.output.qty * batchQty
+      const seconds = result.recipe.duration * batchQty
       return {
         kind: 'ok',
-        text: `Реакция запущена: ${result.recipe.name}. Ждите завершения на стенде.`,
+        text:
+          batchQty > 1
+            ? `Партия запущена: ${result.recipe.name} ×${total}. Время партии: ${seconds} с.`
+            : `Реакция запущена: ${result.recipe.name}. Ждите завершения на стенде.`,
       }
+    }
     case 'empty':
       return { kind: 'err', text: 'Добавьте реагенты в реакционную колбу.' }
     case 'busy':
-      return { kind: 'err', text: 'Реактор занят. Дождитесь завершения текущего синтеза.' }
+      return { kind: 'err', text: 'Эта колба занята. Дождитесь завершения или выберите другую колбу.' }
     case 'unknown':
       return {
         kind: 'err',
@@ -88,19 +114,39 @@ function feedbackFor(result: MixResult): { kind: 'ok' | 'err'; text: string } | 
   }
 }
 
+const defaultDraft = (): FlaskDraft => ({
+  mix: {},
+  conditions: { ...DEFAULT_CONDITIONS },
+  batchQty: 1,
+})
+
 export function SynthesisScreen({
   state,
   onStart,
   onToggleAuto,
   onOpenReference,
+  onOpenStand,
 }: SynthesisScreenProps) {
-  const [mix, setMix] = useState<Record<string, number>>({})
-  const [conditions, setConditions] = useState<Conditions>(DEFAULT_CONDITIONS)
+  const [drafts, setDrafts] = useState<Record<number, FlaskDraft>>({})
+  const [selectedFlask, setSelectedFlask] = useState(0)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+
+  const owned = ownedFlaskCount(state)
+  const flaskIndex = Math.min(selectedFlask, owned - 1)
+  const draft = drafts[flaskIndex] ?? defaultDraft()
+  const { mix, conditions, batchQty } = draft
 
   const chapter = currentChapter(state)
   const progress = chapterProgress(state, chapter.id)
-  const activeRecipe = state.active ? RECIPES.find((r) => r.id === state.active?.recipeId) : null
+  const activeReactions = Object.entries(state.reactions)
+    .map(([index, reaction]) => ({
+      index: Number(index),
+      reaction,
+      recipe: RECIPES.find((r) => r.id === reaction.recipeId),
+    }))
+    .filter((item) => item.recipe)
+    .sort((a, b) => a.index - b.index)
+  const selectedBusy = Boolean(state.reactions[flaskIndex])
   const lastRecipe = state.lastCompleted
     ? RECIPES.find((r) => r.id === state.lastCompleted?.recipeId)
     : null
@@ -116,6 +162,18 @@ export function SynthesisScreen({
     [mix],
   )
 
+  const updateDraft = (patch: Partial<FlaskDraft>) => {
+    setDrafts((previous) => ({
+      ...previous,
+      [flaskIndex]: { ...(previous[flaskIndex] ?? defaultDraft()), ...patch },
+    }))
+  }
+
+  const selectFlask = (index: number) => {
+    setSelectedFlask(index)
+    setFeedback(null)
+  }
+
   const addItem = (id: string) => {
     const available = state.inventory[id] ?? 0
     const selected = mix[id] ?? 0
@@ -127,18 +185,16 @@ export function SynthesisScreen({
       return
     }
     setFeedback(null)
-    setMix((value) => ({ ...value, [id]: (value[id] ?? 0) + 1 }))
+    updateDraft({ mix: { ...mix, [id]: selected + 1 } })
   }
 
   const removeItem = (id: string) => {
     setFeedback(null)
-    setMix((value) => {
-      const next = { ...value }
-      const amount = (next[id] ?? 0) - 1
-      if (amount <= 0) delete next[id]
-      else next[id] = amount
-      return next
-    })
+    const next = { ...mix }
+    const amount = (next[id] ?? 0) - 1
+    if (amount <= 0) delete next[id]
+    else next[id] = amount
+    updateDraft({ mix: next })
   }
 
   const changeHeat = (heat: Conditions['heat']) => {
@@ -148,7 +204,7 @@ export function SynthesisScreen({
       return
     }
     setFeedback(null)
-    setConditions((value) => ({ ...value, heat }))
+    updateDraft({ conditions: { ...conditions, heat } })
   }
 
   const toggleCondition = (key: 'catalyst' | 'condenser' | 'uv' | 'pressure') => {
@@ -163,17 +219,21 @@ export function SynthesisScreen({
       return
     }
     setFeedback(null)
-    setConditions((value) => ({ ...value, [key]: !value[key] }))
+    updateDraft({ conditions: { ...conditions, [key]: !conditions[key] } })
+  }
+
+  const setBatch = (value: number) => {
+    setFeedback(null)
+    updateDraft({ batchQty: Math.max(1, Math.min(MAX_BATCH, Math.floor(value) || 1)) })
   }
 
   const start = () => {
-    const result = onStart(mix, conditions)
-    const message = feedbackFor(result)
-    setFeedback(message)
-    if (result.status === 'ok') setMix({})
+    const result = onStart(flaskIndex, mix, conditions, batchQty)
+    setFeedback(feedbackFor(result, batchQty))
+    if (result.status === 'ok') updateDraft({ mix: {} })
   }
 
-  const canStart = !state.active && mixEntries.length > 0
+  const canStart = !selectedBusy && mixEntries.length > 0
 
   return (
     <section className="screen screen--synthesis" style={style}>
@@ -183,27 +243,60 @@ export function SynthesisScreen({
         </span>
         <h1>Синтез</h1>
         <p>
-          Собери реакцию вручную: добавь реагенты, выставь условия и запусти процесс.
-          Уравнения и побочные продукты — в справочнике.
+          Собери реакцию вручную: реагенты, условия и размер партии. Разные колбы идут
+          параллельно, а время пачки суммируется.
         </p>
       </header>
 
-      {state.active && activeRecipe && (
-        <div className="active-reaction">
+      {activeReactions.length > 0 && (
+        <div className="active-reactions">
           <div className="active-reaction__head">
-            <span className="badge">Реактор занят</span>
+            <span className="badge">Идёт синтез · {activeReactions.length}</span>
             <button type="button" className="link-btn" onClick={onOpenReference}>
               <BookIcon size={14} />
               Справочник
             </button>
           </div>
-          <ReactionTimer
-            reaction={state.active}
-            title={activeRecipe.name}
-            subtitle={activeRecipe.equation}
-            accent={chapter.accent}
-          />
+          {activeReactions.map(({ index, reaction, recipe }) => (
+            <ReactionTimer
+              key={index}
+              reaction={reaction}
+              title={`Колба ${index + 1}: ${recipe!.name}${reaction.qty > 1 ? ` ×${reaction.qty}` : ''}`}
+              subtitle={recipe!.equation}
+              accent={chapter.accent}
+              compact={activeReactions.length > 1}
+            />
+          ))}
         </div>
+      )}
+
+      <div className="flask-tabs" role="tablist" aria-label="Реакционные колбы">
+        {Array.from({ length: owned }, (_, index) => {
+          const reaction = state.reactions[index]
+          const recipe = reaction ? RECIPES.find((r) => r.id === reaction.recipeId) : null
+          return (
+            <button
+              key={index}
+              type="button"
+              role="tab"
+              aria-selected={flaskIndex === index}
+              className={`flask-tab${flaskIndex === index ? ' is-active' : ''}${reaction ? ' is-busy' : ''}`}
+              onClick={() => selectFlask(index)}
+            >
+              <FlaskIcon size={17} />
+              <span>
+                <b>Колба {index + 1}</b>
+                <small>{reaction ? (recipe ? recipe.formula : 'идёт реакция') : 'свободна'}</small>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      {owned < 3 && (
+        <button type="button" className="link-btn flask-buy-hint" onClick={onOpenStand}>
+          <PlusIcon size={13} />
+          Купить ещё колбу на стенде
+        </button>
       )}
 
       {lastRecipe && (
@@ -216,7 +309,8 @@ export function SynthesisScreen({
             </span>
           </div>
           <h3>
-            {lastRecipe.name} <span>×{lastRecipe.output.qty}</span>
+            {lastRecipe.name}{' '}
+            <span>×{lastRecipe.output.qty * (state.lastCompleted?.qty ?? 1)}</span>
           </h3>
           <p className="result-card__equation">{lastRecipe.equation}</p>
           <p className="result-card__byproducts">
@@ -229,14 +323,14 @@ export function SynthesisScreen({
       <div className="constructor">
         <div className="constructor__head">
           <div>
-            <span className="eyebrow">Реакционная колба</span>
+            <span className="eyebrow">Колба {flaskIndex + 1}</span>
             <h2>Собери смесь</h2>
           </div>
           <button
             type="button"
             className="link-btn"
             onClick={() => {
-              setMix({})
+              updateDraft({ mix: {} })
               setFeedback(null)
             }}
           >
@@ -389,6 +483,46 @@ export function SynthesisScreen({
           </div>
         </div>
 
+        <div className="batch-control">
+          <div className="batch-control__text">
+            <span className="palette__label">Варка пачкой</span>
+            <small>Реагенты и время реакции умножаются на партию</small>
+          </div>
+          <div className="batch-control__main">
+            <div className="batch-presets" role="group" aria-label="Размер партии">
+              {BATCH_PRESETS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`chip${batchQty === value ? ' is-active' : ''}`}
+                  onClick={() => setBatch(value)}
+                >
+                  ×{value}
+                </button>
+              ))}
+            </div>
+            <div className="stepper stepper--batch" aria-label="Количество партий">
+              <button
+                type="button"
+                onClick={() => setBatch(batchQty - 1)}
+                disabled={batchQty <= 1}
+                aria-label="Уменьшить партию"
+              >
+                <MinusIcon size={14} />
+              </button>
+              <b>{batchQty}</b>
+              <button
+                type="button"
+                onClick={() => setBatch(batchQty + 1)}
+                disabled={batchQty >= MAX_BATCH}
+                aria-label="Увеличить партию"
+              >
+                <PlusIcon size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+
         {feedback && (
           <div className={`mix-feedback mix-feedback--${feedback.kind}`} role="status">
             {feedback.text}
@@ -401,10 +535,14 @@ export function SynthesisScreen({
           onClick={start}
           disabled={!canStart}
         >
-          {state.active ? 'Реактор занят' : 'Запустить синтез'}
+          {selectedBusy
+            ? 'Эта колба занята'
+            : batchQty > 1
+              ? `Запустить синтез ×${batchQty}`
+              : 'Запустить синтез'}
           <FireIcon size={17} />
         </button>
-        {!state.active && mixEntries.length === 0 && (
+        {!selectedBusy && mixEntries.length === 0 && (
           <p className="constructor__note">Добавь хотя бы один реагент, чтобы запустить реакцию.</p>
         )}
       </div>

@@ -133,6 +133,30 @@ export const NAMED_REACTIONS: NamedReactionInfo[] = [
     example: 'C₆H₅NO₂ + 3H₂ → C₆H₅NH₂ + 2H₂O',
     chapter: 5,
   },
+  {
+    name: 'Спиртовое брожение',
+    essence: 'Дрожжи расщепляют глюкозу на этанол и углекислый газ без доступа воздуха.',
+    conditions: 'Дрожжи, температура около 30 °C, отсутствие кислорода.',
+    byproducts: 'CO₂',
+    example: 'C₆H₁₂O₆ → 2C₂H₅OH + 2CO₂',
+    chapter: 6,
+  },
+  {
+    name: 'Омыление жиров',
+    essence: 'Щелочной гидролиз жира: образуются мыло (соли высших кислот) и глицерин.',
+    conditions: 'NaOH, нагревание.',
+    byproducts: 'глицерин',
+    example: 'Жир + 3NaOH → мыло + глицерин',
+    chapter: 6,
+  },
+  {
+    name: 'Полимеризация алкенов',
+    essence: 'Мономеры с двойной связью сшиваются в длинную цепь: π-связь раскрывается, σ-связи C–C сохраняются.',
+    conditions: 'Катализатор, нагревание; для полиэтилена — давление.',
+    byproducts: 'Нет',
+    example: 'nCH₂=CH₂ → (–CH₂–CH₂–)ₙ',
+    chapter: 7,
+  },
 ]
 
 export interface FunctionalGroup {

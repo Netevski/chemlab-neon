@@ -1,14 +1,17 @@
 import { fmt } from '../game/format'
+import type { GameState } from '../game/types'
 import { AtomMark, QuizIcon, SoundOffIcon, SoundOnIcon } from './Icons'
+import { NewsTicker } from './NewsTicker'
 
 interface HeaderProps {
+  state: GameState
   money: number
   sound: boolean
   onToggleSound: () => void
   onOpenQuiz: () => void
 }
 
-export function Header({ money, sound, onToggleSound, onOpenQuiz }: HeaderProps) {
+export function Header({ state, money, sound, onToggleSound, onOpenQuiz }: HeaderProps) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -47,6 +50,8 @@ export function Header({ money, sound, onToggleSound, onOpenQuiz }: HeaderProps)
           </span>
         </div>
       </div>
+
+      <NewsTicker state={state} />
     </header>
   )
 }

@@ -17,7 +17,8 @@ export function OrdersScreen({ state, onFulfill, onGoSynthesis }: OrdersScreenPr
         <h1>Заказы</h1>
         <p>
           Три заказа висят одновременно. Новый появится только после того, как закроешь
-          старый. За готовое вещество платят в 2–3 раза дороже рынка.
+          старый. За готовое вещество платят в 2–3 раза дороже рынка, а репутация
+          лаборатории ({state.reputation}/100) поднимает награды до +20%.
         </p>
       </header>
 
@@ -49,7 +50,11 @@ export function OrdersScreen({ state, onFulfill, onGoSynthesis }: OrdersScreenPr
                   <span className="formula-chip">{product?.formula ?? '—'}</span>
                   <div className="order-card__title">
                     <h3>{product?.name ?? order.itemId}</h3>
-                    <span>Заказ лаборатории · ×{order.multiplier} к цене</span>
+                    <span>
+                      Заказ лаборатории · ×{order.multiplier} к цене
+                      {(order.chainStage ?? 1) > 1 &&
+                        ` · цепочка, этап ${order.chainStage}/${order.chainTotal ?? 3}`}
+                    </span>
                   </div>
                   <span className="order-card__reward">{money(order.reward)}</span>
                 </header>

@@ -13,6 +13,9 @@ export type EquipmentEffect =
   | { kind: 'analyzer' }
   | { kind: 'autoBasic' }
   | { kind: 'autoAll' }
+  | { kind: 'flask' }
+  | { kind: 'speed'; factor: number }
+  | { kind: 'condenserFlask' }
 
 export interface EquipmentDef {
   id: EquipmentId
@@ -45,7 +48,8 @@ export const EQUIPMENT: EquipmentDef[] = [
     id: 'burner',
     name: 'Спиртовка',
     tag: 'НАГРЕВ I',
-    description: 'Нагрев до 300 °C. Подходит для мягкого нагревания и ускорения реакций.',
+    description:
+      'Нагрев до 300 °C: открывает нагрев I (крахмал, глюкоза) и на 10% ускоряет все синтезы.',
     cost: 200,
     effect: { kind: 'heat', level: 1 },
   },
@@ -83,6 +87,24 @@ export const EQUIPMENT: EquipmentDef[] = [
     description: 'Дефлегматор для кипящих реакционных смесей. Обязателен для этерификации и простых эфиров.',
     cost: 6_500,
     effect: { kind: 'condenser' },
+  },
+  {
+    id: 'flask2',
+    name: 'Вторая колба',
+    tag: 'КОЛБА II',
+    description: 'Вторая реакционная колба на стенде. Запускай параллельный синтез, пока первая занята.',
+    cost: 2_500,
+    effect: { kind: 'flask' },
+    requires: 'burner',
+  },
+  {
+    id: 'flask3',
+    name: 'Третья колба',
+    tag: 'КОЛБА III',
+    description: 'Третья колба для трёх параллельных процессов. Набор для серьёзного производства.',
+    cost: 9_000,
+    effect: { kind: 'flask' },
+    requires: 'flask2',
   },
   {
     id: 'muffle',
@@ -130,6 +152,33 @@ export const EQUIPMENT: EquipmentDef[] = [
     requires: 'catalyst',
   },
   {
+    id: 'stirrer',
+    name: 'Магнитная мешалка',
+    tag: 'МОД · СКОРОСТЬ',
+    description: 'Перемешивает реакционную смесь: все синтезы на стенде и в авто идут на 15% быстрее.',
+    cost: 8_000,
+    effect: { kind: 'speed', factor: 0.85 },
+    requires: 'catalyst',
+  },
+  {
+    id: 'thermostat',
+    name: 'Термостат нагрева',
+    tag: 'МОД · ТОЧНОСТЬ',
+    description: 'Держит температуру точно по условию реакции: ещё −10% ко времени синтезов.',
+    cost: 20_000,
+    effect: { kind: 'speed', factor: 0.9 },
+    requires: 'bunsen',
+  },
+  {
+    id: 'condenserFlask',
+    name: 'Колба с обратным холодильником',
+    tag: 'МОД · КОЛБА',
+    description: 'Встроенный холодильник в колбе: реакции с холодильником идут без дефлегматора на стенде.',
+    cost: 12_000,
+    effect: { kind: 'condenserFlask' },
+    requires: 'condenser',
+  },
+  {
     id: 'roboticLine',
     name: 'Роботизированная линия',
     tag: 'АВТОМАТИЗАЦИЯ II',
@@ -158,4 +207,9 @@ export const INITIAL_EQUIPMENT: EquipmentState = {
   chromatograph: false,
   flowReactor: false,
   roboticLine: false,
+  flask2: false,
+  flask3: false,
+  stirrer: false,
+  thermostat: false,
+  condenserFlask: false,
 }

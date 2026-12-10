@@ -4,17 +4,23 @@ import { RAW_MATERIALS } from '../data/rawMaterials'
 import { equipmentLockReason, hasEquipment } from '../game/logic'
 import { money } from '../game/format'
 import type { GameState } from '../game/types'
-import { CheckIcon, GearIcon, LockIcon } from './Icons'
+import { CheckIcon, GearIcon, LockIcon, MinusIcon, PlusIcon } from './Icons'
 
 interface StandScreenProps {
   state: GameState
   onBuyRaw: (id: string, qty: number) => void
   onBuyEquipment: (id: EquipmentId) => void
+  onSetAutoBuyTarget: (id: string, target: number) => void
 }
 
 type Mode = 'gear' | 'raw'
 
-export function StandScreen({ state, onBuyRaw, onBuyEquipment }: StandScreenProps) {
+export function StandScreen({
+  state,
+  onBuyRaw,
+  onBuyEquipment,
+  onSetAutoBuyTarget,
+}: StandScreenProps) {
   const [mode, setMode] = useState<Mode>('gear')
 
   const installed = EQUIPMENT.filter((def) => hasEquipment(state, def.id))
@@ -132,6 +138,7 @@ export function StandScreen({ state, onBuyRaw, onBuyEquipment }: StandScreenProp
         <div className="shop-list">
           {RAW_MATERIALS.map((raw) => {
             const owned = state.inventory[raw.id] ?? 0
+            const target = state.autoBuyTargets[raw.id] ?? 0
             return (
               <article className="shop-row" key={raw.id}>
                 <span className="formula-chip" style={{ color: raw.color }}>
@@ -145,6 +152,28 @@ export function StandScreen({ state, onBuyRaw, onBuyEquipment }: StandScreenProp
                   <span className="shop-row__sub">
                     {raw.note} · {money(raw.price)} / шт
                   </span>
+                  <div className="autobuy-control">
+                    <span>Автозакупка до</span>
+                    <div className="stepper stepper--mini">
+                      <button
+                        type="button"
+                        onClick={() => onSetAutoBuyTarget(raw.id, target - 5)}
+                        disabled={target <= 0}
+                        aria-label={`Уменьшить автозакупку ${raw.name}`}
+                      >
+                        <MinusIcon size={13} />
+                      </button>
+                      <b>{target === 0 ? 'выкл' : target}</b>
+                      <button
+                        type="button"
+                        onClick={() => onSetAutoBuyTarget(raw.id, target + 5)}
+                        disabled={target >= 100}
+                        aria-label={`Увеличить автозакупку ${raw.name}`}
+                      >
+                        <PlusIcon size={13} />
+                      </button>
+                    </div>
+                  </div>
                 </div>
                 <div className="shop-row__buy">
                   {[1, 5, 10].map((qty) => (

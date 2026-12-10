@@ -7,20 +7,31 @@ import {
   NAMED_REACTIONS,
 } from '../data/reference'
 import { itemName } from '../game/logic'
+import { money } from '../game/format'
 import type { GameState } from '../game/types'
 import { ConditionChips } from './Reaction'
-import { BookIcon, CheckIcon, LockIcon } from './Icons'
+import { ArrowLeftIcon, ArrowRightIcon, BookIcon, CheckIcon, LockIcon } from './Icons'
 
 interface ReferenceScreenProps {
   state: GameState
 }
 
-type Mode = 'reactions' | 'named' | 'cheatsheet'
+type Mode = 'reactions' | 'named' | 'cheatsheet' | 'cards' | 'journal'
 
 export function ReferenceScreen({ state }: ReferenceScreenProps) {
   const [mode, setMode] = useState<Mode>('reactions')
   const [query, setQuery] = useState('')
   const [chapterFilter, setChapterFilter] = useState<number | 'all'>('all')
+  const [deck] = useState(() =>
+    [...RECIPES].sort(() => Math.random() - 0.5),
+  )
+  const [cardIndex, setCardIndex] = useState(0)
+  const [flipped, setFlipped] = useState(false)
+  const currentCard = deck[cardIndex % deck.length]
+  const moveCard = (direction: number) => {
+    setFlipped(false)
+    setCardIndex((value) => (value + direction + deck.length) % deck.length)
+  }
 
   const search = query.trim().toLowerCase()
   const matches = (text: string) => !search || text.toLowerCase().includes(search)
@@ -72,7 +83,7 @@ export function ReferenceScreen({ state }: ReferenceScreenProps) {
         aria-label="Поиск по справочнику"
       />
 
-      <div className="segmented segmented--three" role="tablist" aria-label="Раздел справочника">
+      <div className="segmented segmented--five" role="tablist" aria-label="Раздел справочника">
         <button
           type="button"
           role="tab"
@@ -99,6 +110,24 @@ export function ReferenceScreen({ state }: ReferenceScreenProps) {
           onClick={() => setMode('cheatsheet')}
         >
           Шпаргалка
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'cards'}
+          className={`segmented__btn${mode === 'cards' ? ' is-active' : ''}`}
+          onClick={() => setMode('cards')}
+        >
+          Карточки
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'journal'}
+          className={`segmented__btn${mode === 'journal' ? ' is-active' : ''}`}
+          onClick={() => setMode('journal')}
+        >
+          Журнал
         </button>
       </div>
 
@@ -265,6 +294,96 @@ export function ReferenceScreen({ state }: ReferenceScreenProps) {
               </li>
             </ul>
           </article>
+        </div>
+      )}
+
+      {mode === 'cards' && currentCard && (
+        <div className="flashcard-wrap">
+          <article
+            className={`flashcard${flipped ? ' is-flipped' : ''}`}
+            onClick={() => setFlipped((value) => !value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                setFlipped((value) => !value)
+              }
+            }}
+            tabIndex={0}
+            role="button"
+            aria-label="Перевернуть карточку"
+          >
+            {!flipped ? (
+              <>
+                <span className="eyebrow">
+                  Карточка {cardIndex + 1} из {deck.length}
+                </span>
+                <h3>Как получить: {currentCard.name}?</h3>
+                <p>
+                  {currentCard.formula} · {currentCard.namedReaction}
+                </p>
+                <span className="flashcard__hint">Нажми, чтобы перевернуть</span>
+              </>
+            ) : (
+              <>
+                <span className="eyebrow">Ответ</span>
+                <p className="reference-card__equation">{currentCard.equation}</p>
+                <ConditionChips state={state} conditions={currentCard.conditions} />
+                <p className="reference-card__meta">
+                  <span>
+                    <b>Побочные продукты:</b>{' '}
+                    {currentCard.byproducts.length > 0
+                      ? currentCard.byproducts.join(', ')
+                      : 'нет'}
+                  </span>
+                </p>
+                <span className="flashcard__hint">Нажми, чтобы вернуться к вопросу</span>
+              </>
+            )}
+          </article>
+          <div className="flashcard-nav">
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => moveCard(-1)}>
+              <ArrowLeftIcon size={15} />
+              Раньше
+            </button>
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => moveCard(1)}>
+              Дальше
+              <ArrowRightIcon size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === 'journal' && (
+        <div className="reference-list">
+          {RECIPES.map((recipe) => {
+            const count = state.synthesized[recipe.id] ?? 0
+            return (
+              <article className="reference-card" key={recipe.id}>
+                <header className="reference-card__head">
+                  <span className="formula-chip">{recipe.formula}</span>
+                  <div className="reference-card__title">
+                    <h3>{recipe.name}</h3>
+                    <span>
+                      Глава {recipe.chapter} · {recipe.namedReaction}
+                    </span>
+                  </div>
+                  <span className={`reference-card__status${count > 0 ? ' is-done' : ''}`}>
+                    {count > 0 ? <CheckIcon size={12} /> : <LockIcon size={12} />}
+                    {count > 0 ? `×${count}` : 'не открыто'}
+                  </span>
+                </header>
+                <p className="reference-card__note">{recipe.note}</p>
+                <div className="reference-card__meta">
+                  <span>
+                    <b>Цена:</b> {money(recipe.sell)}
+                  </span>
+                  <span>
+                    <b>Уравнение:</b> {recipe.equation}
+                  </span>
+                </div>
+              </article>
+            )
+          })}
         </div>
       )}
     </section>

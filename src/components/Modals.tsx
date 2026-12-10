@@ -181,7 +181,7 @@ export function VictoryModal({ open, state, onClose }: VictoryModalProps) {
         <span className="eyebrow">Все {CHAPTERS.length} глав закрыты</span>
         <h2 className="modal__title">Курс пройден</h2>
         <p className="modal__text">
-          Ты синтезировал всю органику 10 класса: от метана до анилина. Лаборатория
+          Ты синтезировал всю органику 10 класса: от метана до полимеров. Лаборатория
           работает на полную мощность, а автоматизация больше не требует оператора.
         </p>
 

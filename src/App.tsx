@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { ACHIEVEMENTS } from './data/achievements'
 import { chapterById, MAX_CHAPTER } from './data/chapters'
 import { EQUIPMENT_BY_ID, type EquipmentId } from './data/equipment'
 import { RAW_BY_ID } from './data/rawMaterials'
 import { PRODUCTS, RECIPE_BY_ID } from './data/recipes'
 import {
+  applyAutoBuy,
   completedChapters,
+  dailyComplete,
   equipmentLockReason,
   evaluateMix,
   hasEquipment,
@@ -18,6 +21,7 @@ import { loadState, saveState } from './game/storage'
 import { money } from './game/format'
 import { playSfx } from './game/sound'
 import type { Conditions, Tab, ToastKind } from './game/types'
+import { AnalysisScreen } from './components/AnalysisScreen'
 import { BottomNav } from './components/BottomNav'
 import { Header } from './components/Header'
 import { LabScreen } from './components/LabScreen'
@@ -45,6 +49,7 @@ export default function App() {
   const toastId = useRef(0)
   const stateRef = useRef(state)
   const lastCompletedRef = useRef(state.lastCompleted?.at ?? 0)
+  const achievementsRef = useRef<Set<string> | null>(null)
   const completed = completedChapters(state)
   const unlocked = unlockedChapterCount(state)
   const previousUnlocked = useRef(unlocked)
@@ -113,10 +118,30 @@ export default function App() {
     if (completedReaction.auto) return
     const recipe = RECIPE_BY_ID.get(completedReaction.recipeId)
     if (recipe) {
-      notify(`Синтез завершён: ${recipe.name}`, 'ok')
+      const total = recipe.output.qty * (completedReaction.qty ?? 1)
+      notify(`Синтез завершён: ${recipe.name} ×${total}`, 'ok')
       sfx('ok')
     }
   }, [state.lastCompleted, notify, sfx])
+
+  useEffect(() => {
+    const unlockedNow = new Set(
+      ACHIEVEMENTS.filter((achievement) => achievement.test(state)).map((a) => a.id),
+    )
+    const previous = achievementsRef.current
+    if (!previous) {
+      achievementsRef.current = unlockedNow
+      return
+    }
+    const fresh = ACHIEVEMENTS.filter(
+      (achievement) => unlockedNow.has(achievement.id) && !previous.has(achievement.id),
+    )
+    if (fresh.length > 0) {
+      notify(`Достижение: ${fresh.map((a) => a.name).join(', ')}`, 'ok')
+      sfx('ok')
+    }
+    achievementsRef.current = unlockedNow
+  }, [state, notify, sfx])
 
   const handleBuyRaw = (id: string, qty: number) => {
     const raw = RAW_BY_ID.get(id)
@@ -151,15 +176,33 @@ export default function App() {
     sfx('ok')
   }
 
-  const handleStart = (mix: Record<string, number>, conditions: Conditions): MixResult => {
-    const result = evaluateMix(state, mix, conditions)
+  const handleStart = (
+    flaskIndex: number,
+    mix: Record<string, number>,
+    conditions: Conditions,
+    batchQty: number,
+  ): MixResult => {
+    const stocked = applyAutoBuy(state)
+    const result = evaluateMix(stocked, mix, conditions, flaskIndex, batchQty)
     if (result.status === 'ok') {
-      dispatch({ type: 'START_SYNTHESIS', mix, conditions, now: Date.now() })
+      dispatch({
+        type: 'START_SYNTHESIS',
+        mix,
+        conditions,
+        now: Date.now(),
+        flaskIndex,
+        batchQty,
+      })
       sfx('ok')
     } else {
       sfx('error')
     }
     return result
+  }
+
+  const handleSetAutoBuyTarget = (id: string, target: number) => {
+    dispatch({ type: 'SET_AUTO_BUY_TARGET', id, target })
+    sfx('click')
   }
 
   const handleToggleAuto = (recipeId: string) => {
@@ -218,6 +261,18 @@ export default function App() {
     sfx(correct ? 'correct' : 'error')
   }
 
+  const handleClaimDaily = () => {
+    if (state.daily.claimed || !dailyComplete(state)) return
+    dispatch({ type: 'CLAIM_DAILY' })
+    notify('Ежедневное задание выполнено: +300 ₽', 'ok')
+    sfx('coin')
+  }
+
+  const handleAnalysisResult = (correct: boolean, reward: number, streak: number) => {
+    dispatch({ type: 'ANSWER_QUIZ', correct, reward, streak })
+    sfx(correct ? 'correct' : 'error')
+  }
+
   const handleReset = () => {
     const confirmed = window.confirm(
       'Сбросить весь прогресс? Кредиты, склад, оборудование и заказы будут обнулены.',
@@ -247,6 +302,7 @@ export default function App() {
       <div className="app-fx" aria-hidden="true" />
 
       <Header
+        state={state}
         money={state.money}
         sound={state.sound}
         onToggleSound={() => dispatch({ type: 'TOGGLE_SOUND' })}
@@ -264,6 +320,8 @@ export default function App() {
             onGoSynthesis={() => setTab('synthesis')}
             onGoOrders={() => setTab('orders')}
             onOpenQuiz={() => setTab('quiz')}
+            onOpenAnalysis={() => setTab('analysis')}
+            onClaimDaily={handleClaimDaily}
           />
         )}
         {tab === 'synthesis' && (
@@ -272,6 +330,7 @@ export default function App() {
             onStart={handleStart}
             onToggleAuto={handleToggleAuto}
             onOpenReference={() => setTab('reference')}
+            onOpenStand={() => setTab('stand')}
           />
         )}
         {tab === 'orders' && (
@@ -286,9 +345,17 @@ export default function App() {
             state={state}
             onBuyRaw={handleBuyRaw}
             onBuyEquipment={handleBuyEquipment}
+            onSetAutoBuyTarget={handleSetAutoBuyTarget}
           />
         )}
         {tab === 'reference' && <ReferenceScreen state={state} />}
+        {tab === 'analysis' && (
+          <AnalysisScreen
+            state={state}
+            onResult={handleAnalysisResult}
+            onBack={() => setTab('lab')}
+          />
+        )}
         {tab === 'quiz' && (
           <QuizScreen
             state={state}

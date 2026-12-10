@@ -1,25 +1,37 @@
 import { describe, expect, it } from 'vitest'
+import { unlockedAchievements } from '../src/data/achievements'
 import { CHAPTERS } from '../src/data/chapters'
 import { EQUIPMENT, EQUIPMENT_BY_ID, INITIAL_EQUIPMENT } from '../src/data/equipment'
+import { NEWS_FACTS } from '../src/data/news'
 import { QUIZ_QUESTIONS, quizByChapter } from '../src/data/quiz'
 import { RAW_BY_ID } from '../src/data/rawMaterials'
 import { PRODUCTS, PRODUCT_BY_ID, RECIPES, RECIPE_BY_ID } from '../src/data/recipes'
 import {
+  DAILY_REWARD,
   ORDER_SLOTS,
   START_MONEY,
+  applyAutoBuy,
   availableRecipes,
   buyEquipment,
   canAutomate,
   chapterComplete,
+  claimDaily,
   completedChapters,
   createInitialState,
+  dailyComplete,
+  durationFactor,
   evaluateMix,
   fulfillOrder,
+  missingEquipment,
+  ownedFlaskCount,
   quizReward,
+  rerollMarket,
   sell,
   sellUnitPrice,
+  setAutoBuyTarget,
   startSynthesis,
   tick,
+  todayKey,
   toggleAuto,
   unlockedChapterCount,
 } from '../src/game/logic'
@@ -49,9 +61,10 @@ function synthesizeChapterOne(state: GameState): GameState {
 }
 
 describe('контент', () => {
-  it('содержит 24 реакции и 50 вопросов', () => {
-    expect(RECIPES).toHaveLength(24)
-    expect(QUIZ_QUESTIONS).toHaveLength(50)
+  it('содержит 39 реакций, 7 глав и 70 вопросов', () => {
+    expect(RECIPES).toHaveLength(39)
+    expect(CHAPTERS).toHaveLength(7)
+    expect(QUIZ_QUESTIONS).toHaveLength(70)
   })
 
   it('все ингредиенты существуют, продукты уникальны', () => {
@@ -86,7 +99,8 @@ describe('контент', () => {
   })
 
   it('газовая установка установлена на старте, остальное — нет', () => {
-    expect(EQUIPMENT).toHaveLength(12)
+    expect(EQUIPMENT).toHaveLength(17)
+    expect(NEWS_FACTS.length).toBeGreaterThanOrEqual(25)
     expect(INITIAL_EQUIPMENT.gasGenerator).toBe(true)
     expect(INITIAL_EQUIPMENT.burner).toBe(false)
     expect(EQUIPMENT_BY_ID.get('gasGenerator')?.cost).toBe(0)
@@ -99,7 +113,8 @@ describe('стартовое состояние', () => {
     expect(state.money).toBe(START_MONEY)
     expect(state.orders).toHaveLength(ORDER_SLOTS)
     expect(state.equipment.gasGenerator).toBe(true)
-    expect(state.active).toBeNull()
+    expect(state.reactions).toEqual({})
+    expect(ownedFlaskCount(state)).toBe(1)
     expect(completedChapters(state)).toBe(0)
     expect(unlockedChapterCount(state)).toBe(1)
   })
@@ -157,8 +172,8 @@ describe('ручной синтез', () => {
   it('синтез идёт по таймеру, продукт появляется только в конце', () => {
     let state = withInventory({ C: 1, H2: 2 })
     state = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000)
-    expect(state.active).not.toBeNull()
-    expect(state.active?.endsAt).toBe(16_000)
+    expect(state.reactions[0]).toBeDefined()
+    expect(state.reactions[0]?.endsAt).toBe(16_000)
     expect(state.inventory.methane ?? 0).toBe(0)
     expect(state.inventory.C ?? 0).toBe(0)
 
@@ -166,17 +181,102 @@ describe('ручной синтез', () => {
     expect(early.inventory.methane ?? 0).toBe(0)
 
     const done = tick(early, 16_000)
-    expect(done.active).toBeNull()
+    expect(done.reactions).toEqual({})
     expect(done.inventory.methane).toBe(1)
     expect(done.synthesized.methane).toBe(1)
     expect(done.crafted).toBe(1)
   })
 
-  it('нельзя запустить второй синтез, пока идёт первый', () => {
+  it('нельзя запустить второй синтез в той же колбе, пока идёт первый', () => {
     let state = withInventory({ C: 2, H2: 4 })
     state = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000)
     const result = evaluateMix(state, { C: 1, H2: 2 }, conditions())
     expect(result.status).toBe('busy')
+  })
+
+  it('партия ×3 суммирует время, реагенты и выход', () => {
+    const state = withInventory({ C: 3, H2: 6 })
+    const started = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000, 0, 3)
+
+    expect(started.reactions[0]?.qty).toBe(3)
+    expect(started.reactions[0]?.endsAt).toBe(28_000)
+    expect(started.inventory.C ?? 0).toBe(0)
+    expect(started.inventory.H2 ?? 0).toBe(0)
+
+    const early = tick(started, 20_000)
+    expect(early.inventory.methane ?? 0).toBe(0)
+
+    const done = tick(early, 28_000)
+    expect(done.inventory.methane).toBe(3)
+    expect(done.synthesized.methane).toBe(3)
+    expect(done.crafted).toBe(3)
+    expect(done.lastCompleted?.qty).toBe(3)
+  })
+
+  it('партия проверяет суммарный расход реагентов', () => {
+    const state = withInventory({ C: 1, H2: 2 })
+    const result = evaluateMix(state, { C: 1, H2: 2 }, conditions(), 0, 2)
+    expect(result.status).toBe('missing-items')
+    if (result.status === 'missing-items') {
+      expect(result.missing).toEqual([
+        { name: 'Углерод', qty: 1 },
+        { name: 'Водород', qty: 2 },
+      ])
+    }
+  })
+
+  it('две колбы синтезируют параллельно', () => {
+    const base: GameState = {
+      ...withInventory({ C: 2, H2: 4 }),
+      equipment: { ...INITIAL_EQUIPMENT, burner: true, flask2: true },
+    }
+    expect(ownedFlaskCount(base)).toBe(2)
+
+    let state = startSynthesis(base, { C: 1, H2: 2 }, conditions(), 10_000, 0)
+    expect(evaluateMix(state, { C: 1, H2: 2 }, conditions(), 1).status).toBe('ok')
+
+    state = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000, 1)
+    expect(Object.keys(state.reactions)).toHaveLength(2)
+
+    const done = tick(state, 16_000)
+    expect(done.inventory.methane).toBe(2)
+    expect(done.reactions).toEqual({})
+  })
+
+  it('вторая колба покупается после спиртовки', () => {
+    const rich = { ...fresh(), money: 10_000 }
+    expect(buyEquipment(rich, 'flask2').equipment.flask2).toBe(false)
+    const next = buyEquipment(buyEquipment(rich, 'burner'), 'flask2')
+    expect(next.equipment.flask2).toBe(true)
+    expect(ownedFlaskCount(next)).toBe(2)
+  })
+
+  it('автозакупка доводит запас до целевого количества', () => {
+    const state = { ...fresh(), money: 100, inventory: {} }
+    const next = setAutoBuyTarget(state, 'C', 5)
+    expect(next.autoBuyTargets.C).toBe(5)
+    expect(next.inventory.C).toBe(5)
+    expect(next.money).toBe(90)
+  })
+
+  it('автозакупка при нехватке денег берёт сколько может', () => {
+    const state = { ...fresh(), money: 3, inventory: {} }
+    const next = setAutoBuyTarget(state, 'C', 5)
+    expect(next.inventory.C).toBe(1)
+    expect(next.money).toBe(1)
+  })
+
+  it('автозакупка срабатывает в тике после поступления денег', () => {
+    const state: GameState = {
+      ...fresh(),
+      money: 0,
+      inventory: {},
+      autoBuyTargets: { H2: 10 },
+    }
+    expect(applyAutoBuy({ ...state, money: 20 }).inventory.H2).toBe(10)
+    const done = tick({ ...state, money: 20 }, 10_000)
+    expect(done.inventory.H2).toBe(10)
+    expect(done.money).toBe(10)
   })
 })
 
@@ -254,9 +354,9 @@ describe('оборудование и цены', () => {
       ...withInventory({ ethanol: 1 }),
       equipment: { ...INITIAL_EQUIPMENT, distiller: true },
     }
-    expect(sellUnitPrice(state, 'ethanol')).toBe(196) // 170 × 1.15
+    expect(sellUnitPrice(state, 'ethanol')).toBe(173) // 150 × 1.15 -> 172.5 -> 173
     const sold = sell(state, 'ethanol', 1)
-    expect(sold.money).toBe(START_MONEY + 196)
+    expect(sold.money).toBe(START_MONEY + 173)
   })
 })
 
@@ -312,5 +412,112 @@ describe('викторина', () => {
     }
     expect(quizReward(boosted, 0)).toBe(33)
     expect(quizReward(boosted, 5)).toBe(63)
+  })
+
+  it('награда растёт с главой вопроса', () => {
+    expect(quizReward(fresh(), 0, 1)).toBe(22)
+    expect(quizReward(fresh(), 0, 2)).toBe(39) // 22 × 1.75 -> 38.5 -> 39
+    expect(quizReward(fresh(), 5, 3)).toBe(105) // 42 × 2.5
+    expect(quizReward(fresh(), 0, 5)).toBe(88)
+    expect(quizReward(fresh(), 5, 5)).toBe(168)
+
+    const boosted: GameState = {
+      ...fresh(),
+      equipment: { ...INITIAL_EQUIPMENT, chromatograph: true },
+    }
+    expect(quizReward(boosted, 5, 5)).toBe(252)
+    expect(quizReward(fresh(), 5, 6)).toBe(200) // 42 × 4.75 -> 199.5 -> 200
+    expect(quizReward(fresh(), 0, 7)).toBe(121) // 22 × 5.5
+  })
+})
+
+describe('рынок и моды', () => {
+  it('рынок повышает и понижает цены веществ', () => {
+    const state = { ...fresh(), marketUpdatedAt: 0 }
+    const next = rerollMarket(state, 1_000_000)
+    expect(next.marketUpdatedAt).toBe(1_000_000)
+    expect(next.marketEvent.length).toBeGreaterThan(10)
+    const factors = Object.values(next.market)
+    expect(factors.some((factor) => factor > 1)).toBe(true)
+    expect(factors.some((factor) => factor < 1)).toBe(true)
+  })
+
+  it('рыночный множитель входит в цену продажи', () => {
+    const state: GameState = { ...fresh(), market: { ethanol: 2 } }
+    expect(sellUnitPrice(state, 'ethanol')).toBe(300)
+  })
+
+  it('спиртовка, мешалка и термостат сокращают таймер синтеза', () => {
+    const burnerOnly: GameState = {
+      ...withInventory({ C: 1, H2: 2 }),
+      equipment: { ...INITIAL_EQUIPMENT, burner: true },
+    }
+    expect(durationFactor(burnerOnly)).toBeCloseTo(0.9)
+    const burnerStarted = startSynthesis(burnerOnly, { C: 1, H2: 2 }, conditions(), 10_000)
+    expect(burnerStarted.reactions[0]?.endsAt).toBe(15_400)
+
+    const base: GameState = {
+      ...withInventory({ C: 1, H2: 2 }),
+      equipment: { ...INITIAL_EQUIPMENT, burner: true, stirrer: true, thermostat: true },
+    }
+    expect(durationFactor(base)).toBeCloseTo(0.6885)
+    const started = startSynthesis(base, { C: 1, H2: 2 }, conditions(), 10_000)
+    expect(started.reactions[0]?.endsAt).toBe(10_000 + 4_131)
+  })
+
+  it('колба с холодильником заменяет дефлегматор', () => {
+    const recipe = RECIPE_BY_ID.get('ethylAcetate')!
+    const without: GameState = {
+      ...fresh(),
+      equipment: { ...INITIAL_EQUIPMENT, bunsen: true, catalyst: true },
+    }
+    expect(missingEquipment(without, recipe.conditions)).toHaveLength(1)
+
+    const withFlask: GameState = {
+      ...without,
+      equipment: { ...without.equipment, condenserFlask: true },
+    }
+    expect(missingEquipment(withFlask, recipe.conditions)).toHaveLength(0)
+  })
+})
+
+describe('ежедневные задания и достижения', () => {
+  it('выполненное ежедневное задание даёт награду один раз', () => {
+    const state: GameState = {
+      ...fresh(),
+      daily: { date: todayKey(1_000_000), craft: 3, orders: 1, quiz: 5, claimed: false },
+    }
+    expect(dailyComplete(state)).toBe(true)
+    const claimed = claimDaily(state)
+    expect(claimed.money).toBe(state.money + DAILY_REWARD)
+    expect(claimed.daily.claimed).toBe(true)
+    expect(claimDaily(claimed)).toBe(claimed)
+  })
+
+  it('новый день сбрасывает ежедневный прогресс в тике', () => {
+    const state: GameState = {
+      ...fresh(),
+      marketUpdatedAt: 1_000_000,
+      daily: { date: '2000-01-01', craft: 9, orders: 4, quiz: 9, claimed: true },
+    }
+    const next = tick(state, 1_000_000)
+    expect(next.daily.date).toBe(todayKey(1_000_000))
+    expect(next.daily.craft).toBe(0)
+    expect(next.daily.claimed).toBe(false)
+  })
+
+  it('выполнение заказа поднимает репутацию', () => {
+    const base = fresh()
+    const order = base.orders[0]
+    const state = { ...base, inventory: { [order.itemId]: order.qty } }
+    const next = fulfillOrder(state, order.id)
+    expect(next.reputation).toBe(52)
+    expect(next.daily.orders).toBe(1)
+  })
+
+  it('достижения открываются по состоянию игры', () => {
+    expect(unlockedAchievements(fresh()).map((a) => a.id)).not.toContain('first-synth')
+    const played = { ...fresh(), crafted: 1 }
+    expect(unlockedAchievements(played).map((a) => a.id)).toContain('first-synth')
   })
 })

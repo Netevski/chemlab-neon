@@ -5,7 +5,7 @@ import {
   SAVE_KEY,
   SAVE_VERSION,
 } from './logic'
-import type { GameState } from './types'
+import type { ActiveReaction, GameState } from './types'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -19,6 +19,38 @@ function cleanInventory(value: unknown): Record<string, number> {
     }
   }
   return inventory
+}
+
+function cleanReactions(value: unknown): Record<number, ActiveReaction> {
+  const reactions: Record<number, ActiveReaction> = {}
+  if (!isRecord(value)) return reactions
+  for (const [key, item] of Object.entries(value)) {
+    const index = Number(key)
+    if (!Number.isInteger(index) || index < 0 || index > 2 || !isRecord(item)) continue
+    const recipeId = String(item.recipeId ?? '')
+    const startedAt = Number(item.startedAt)
+    const endsAt = Number(item.endsAt)
+    if (!recipeId || !Number.isFinite(startedAt) || !Number.isFinite(endsAt)) continue
+    const qty = Number(item.qty)
+    reactions[index] = {
+      recipeId,
+      startedAt,
+      endsAt,
+      qty: Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 1,
+    }
+  }
+  return reactions
+}
+
+function cleanMarket(value: unknown): Record<string, number> {
+  const market: Record<string, number> = {}
+  if (!isRecord(value)) return market
+  for (const [key, amount] of Object.entries(value)) {
+    if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
+      market[key] = Math.round(amount * 100) / 100
+    }
+  }
+  return market
 }
 
 function cleanCounters(value: unknown): Record<string, number> {
@@ -57,6 +89,7 @@ export function loadState(): GameState {
             recipeId: String(autoRaw.current.recipeId),
             startedAt: Number(autoRaw.current.startedAt) || 0,
             endsAt: Number(autoRaw.current.endsAt) || 0,
+            qty: Math.max(1, Math.floor(Number(autoRaw.current.qty) || 1)),
           }
         : null,
       enabled: isRecord(autoRaw.enabled)
@@ -66,13 +99,37 @@ export function loadState(): GameState {
         : {},
     }
 
+    const dailyRaw = isRecord(parsed.daily) ? parsed.daily : {}
+    const daily = {
+      date: typeof dailyRaw.date === 'string' ? dailyRaw.date : fallback.daily.date,
+      craft: Math.max(0, Math.floor(Number(dailyRaw.craft) || 0)),
+      orders: Math.max(0, Math.floor(Number(dailyRaw.orders) || 0)),
+      quiz: Math.max(0, Math.floor(Number(dailyRaw.quiz) || 0)),
+      claimed: dailyRaw.claimed === true,
+    }
+    const reputationRaw = Number(parsed.reputation)
+    const reputation = Number.isFinite(reputationRaw)
+      ? Math.max(0, Math.min(100, Math.floor(reputationRaw)))
+      : fallback.reputation
+    const marketUpdatedAt = Number(parsed.marketUpdatedAt)
+
     const state: GameState = {
       ...fallback,
       ...(parsed as Partial<GameState>),
       inventory: cleanInventory(parsed.inventory),
       equipment,
       synthesized: cleanCounters(parsed.synthesized),
+      reactions: cleanReactions(parsed.reactions),
+      autoBuyTargets: cleanCounters(parsed.autoBuyTargets),
       orders: Array.isArray(parsed.orders) ? (parsed.orders as GameState['orders']) : [],
+      market: cleanMarket(parsed.market),
+      marketUpdatedAt: Number.isFinite(marketUpdatedAt) ? marketUpdatedAt : fallback.marketUpdatedAt,
+      marketEvent:
+        typeof parsed.marketEvent === 'string' && parsed.marketEvent
+          ? parsed.marketEvent
+          : fallback.marketEvent,
+      reputation,
+      daily,
       auto,
       quiz,
     }
