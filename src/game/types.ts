@@ -34,6 +34,8 @@ export interface ActiveReaction {
   endsAt: number
   /** Размер партии: сколько одинаковых синтезов идёт подряд в этой колбе. */
   qty: number
+  /** Исходный размер партии (для итогового отчёта после частичных завершений). */
+  totalQty?: number
 }
 
 export interface Order {

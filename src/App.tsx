@@ -6,7 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react'
-import { ACHIEVEMENTS } from './data/achievements'
+import { unlockedAchievements } from './data/achievements'
 import { chapterById, MAX_CHAPTER } from './data/chapters'
 import { EQUIPMENT_BY_ID, type EquipmentId } from './data/equipment'
 import { RAW_BY_ID } from './data/rawMaterials'
@@ -24,7 +24,7 @@ import {
   unlockedChapterCount,
   type MixResult,
 } from './game/logic'
-import { loadState, saveState } from './game/storage'
+import { exportSave, importSave, loadState, saveState } from './game/storage'
 import { money } from './game/format'
 import { playSfx } from './game/sound'
 import type { Conditions, Tab, ToastKind, VisualSettings } from './game/types'
@@ -53,7 +53,8 @@ interface Toast {
 export default function App() {
   const [state, dispatch] = useReducer(reducer, undefined, loadState)
   const [tab, setTab] = useState<Tab>('lab')
-  const [toast, setToast] = useState<Toast | null>(null)
+  const [toasts, setToasts] = useState<Toast[]>([])
+  const toast = toasts[0] ?? null
   const [introOpen, setIntroOpen] = useState(!state.seenIntro)
   const [levelUpChapter, setLevelUpChapter] = useState<number | null>(null)
   const [victoryOpen, setVictoryOpen] = useState(false)
@@ -77,7 +78,11 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 2800)
+    const shownId = toast.id
+    const timer = window.setTimeout(
+      () => setToasts((prev) => prev.filter((item) => item.id !== shownId)),
+      2800,
+    )
     return () => window.clearTimeout(timer)
   }, [toast])
 
@@ -114,7 +119,8 @@ export default function App() {
 
   const notify = useCallback((text: string, kind: ToastKind = 'ok') => {
     toastId.current += 1
-    setToast({ id: toastId.current, text, kind })
+    const id = toastId.current
+    setToasts((prev) => [...prev.slice(-2), { id, text, kind }])
   }, [])
 
   const sfx = useCallback(
@@ -138,15 +144,13 @@ export default function App() {
   }, [state.lastCompleted, notify, sfx])
 
   useEffect(() => {
-    const unlockedNow = new Set(
-      ACHIEVEMENTS.filter((achievement) => achievement.test(state)).map((a) => a.id),
-    )
+    const unlockedNow = new Set(unlockedAchievements(state).map((a) => a.id))
     const previous = achievementsRef.current
     if (!previous) {
       achievementsRef.current = unlockedNow
       return
     }
-    const fresh = ACHIEVEMENTS.filter(
+    const fresh = unlockedAchievements(state).filter(
       (achievement) => unlockedNow.has(achievement.id) && !previous.has(achievement.id),
     )
     if (fresh.length > 0) {
@@ -305,6 +309,42 @@ export default function App() {
     notify('Прогресс сброшен. Новая смена!', 'info')
   }
 
+  const handleCancelSynthesis = (flaskIndex: number) => {
+    if (!state.reactions[flaskIndex]) return
+    dispatch({ type: 'CANCEL_SYNTHESIS', flaskIndex })
+    notify('Синтез отменён: возвращено 50% сырья', 'info')
+    sfx('click')
+  }
+
+  const handleExportSave = useCallback(() => {
+    const blob = new Blob([exportSave(stateRef.current)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'chemlab-neon-save.json'
+    link.click()
+    URL.revokeObjectURL(url)
+  }, [])
+
+  const handleImportSave = useCallback(
+    (json: string): boolean => {
+      const imported = importSave(json)
+      if (!imported) {
+        notify('Не удалось импортировать сейв: файл повреждён или от другой версии игры', 'err')
+        sfx('error')
+        return false
+      }
+      dispatch({ type: 'REPLACE_STATE', state: imported })
+      previousUnlocked.current = unlockedChapterCount(imported)
+      lastCompletedRef.current = imported.lastCompleted?.at ?? 0
+      achievementsRef.current = null
+      notify('Сейв импортирован', 'ok')
+      sfx('ok')
+      return true
+    },
+    [notify, sfx],
+  )
+
   const closeIntro = () => {
     setIntroOpen(false)
     dispatch({ type: 'SKIP_INTRO' })
@@ -352,6 +392,8 @@ export default function App() {
             onOpenQuiz={() => setTab('quiz')}
             onOpenAnalysis={() => setTab('analysis')}
             onClaimDaily={handleClaimDaily}
+            onExportSave={handleExportSave}
+            onImportSave={handleImportSave}
           />
         )}
         {tab === 'synthesis' && (
@@ -359,6 +401,7 @@ export default function App() {
             state={state}
             onStart={handleStart}
             onToggleAuto={handleToggleAuto}
+            onCancelSynthesis={handleCancelSynthesis}
             onOpenReference={() => setTab('reference')}
             onOpenStand={() => setTab('stand')}
           />

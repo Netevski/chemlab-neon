@@ -1,5 +1,7 @@
-import { PRODUCT_BY_ID } from '../data/recipes'
+import { useState } from 'react'
+import { PRODUCT_BY_ID, RECIPE_BY_ID } from '../data/recipes'
 import { money } from '../game/format'
+import { itemName, planFor } from '../game/logic'
 import type { GameState } from '../game/types'
 import { ClipboardIcon, FlaskIcon, TimerIcon } from './Icons'
 
@@ -10,6 +12,7 @@ interface OrdersScreenProps {
 }
 
 export function OrdersScreen({ state, onFulfill, onGoSynthesis }: OrdersScreenProps) {
+  const [planOrderId, setPlanOrderId] = useState<string | null>(null)
   return (
     <section className="screen screen--orders">
       <header className="screen-head">
@@ -44,6 +47,7 @@ export function OrdersScreen({ state, onFulfill, onGoSynthesis }: OrdersScreenPr
             const have = state.inventory[order.itemId] ?? 0
             const enough = have >= order.qty
             const percent = Math.min(100, (have / order.qty) * 100)
+            const plan = planOrderId === order.id ? planFor(order.itemId, order.qty) : null
             return (
               <article className={`order-card${enough ? ' is-ready' : ''}`} key={order.id}>
                 <header className="order-card__head">
@@ -79,6 +83,15 @@ export function OrdersScreen({ state, onFulfill, onGoSynthesis }: OrdersScreenPr
                   </span>
                   <button
                     type="button"
+                    className="btn btn--ghost btn--sm"
+                    aria-expanded={plan !== null}
+                    aria-label={`Что нужно для заказа: ${product?.name ?? order.itemId}`}
+                    onClick={() => setPlanOrderId((prev) => (prev === order.id ? null : order.id))}
+                  >
+                    Что нужно?
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn--primary btn--sm"
                     disabled={!enough}
                     onClick={() => onFulfill(order.id)}
@@ -86,6 +99,40 @@ export function OrdersScreen({ state, onFulfill, onGoSynthesis }: OrdersScreenPr
                     {enough ? 'Сдать заказ' : 'Нужно ещё'}
                   </button>
                 </div>
+
+                {plan && (
+                  <div className="order-plan" role="status">
+                    <div className="order-plan__title">Что нужно для заказа</div>
+                    {plan.steps.length > 0 ? (
+                      <ul className="order-plan__list">
+                        {plan.steps.map((step) => (
+                          <li key={step.recipeId}>
+                            Синтезировать «{RECIPE_BY_ID.get(step.recipeId)?.name ?? step.recipeId}» ×
+                            {step.times}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="order-plan__text">
+                        Это сырьё — синтезировать не нужно, только купить.
+                      </p>
+                    )}
+                    <div className="order-plan__title">Сырьё</div>
+                    <ul className="order-plan__list">
+                      {Object.entries(plan.raw).map(([rawId, need]) => {
+                        const haveRaw = state.inventory[rawId] ?? 0
+                        return (
+                          <li key={rawId}>
+                            {itemName(rawId)}: нужно {need} шт, на складе {haveRaw}
+                            {haveRaw < need
+                              ? ` — докупить ещё ${need - haveRaw}`
+                              : ' — хватает'}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
               </article>
             )
           })}

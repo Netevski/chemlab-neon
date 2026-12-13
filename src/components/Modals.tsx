@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CHAPTERS, type Chapter } from '../data/chapters'
 import { RECIPES } from '../data/recipes'
@@ -15,19 +15,53 @@ interface ModalProps {
 }
 
 export function Modal({ open, onClose, label, dismissible = true, children }: ModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  const dismissibleRef = useRef(dismissible)
+  onCloseRef.current = onClose
+  dismissibleRef.current = dismissible
+
   useEffect(() => {
     if (!open) return
-    const previous = document.body.style.overflow
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    const previouslyFocused = document.activeElement as HTMLElement | null
+
+    const focusableElements = () =>
+      Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      )
+
+    const initialFocus = focusableElements()[0] ?? dialogRef.current
+    initialFocus?.focus()
+
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && dismissible) onClose()
+      if (event.key === 'Escape' && dismissibleRef.current) {
+        onCloseRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const elements = focusableElements()
+      if (elements.length === 0) return
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = previous
       window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+      previouslyFocused?.focus?.()
     }
-  }, [open, dismissible, onClose])
+  }, [open])
 
   if (!open) return null
 
@@ -38,7 +72,14 @@ export function Modal({ open, onClose, label, dismissible = true, children }: Mo
         if (dismissible && event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-label={label}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        ref={dialogRef}
+        tabIndex={-1}
+      >
         {children}
       </div>
     </div>,

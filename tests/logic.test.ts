@@ -13,6 +13,7 @@ import {
   applyAutoBuy,
   availableRecipes,
   buyEquipment,
+  cancelSynthesis,
   canAutomate,
   chapterComplete,
   claimDaily,
@@ -23,7 +24,9 @@ import {
   evaluateMix,
   fulfillOrder,
   missingEquipment,
+  mixHint,
   ownedFlaskCount,
+  planFor,
   quizReward,
   reducer,
   rerollMarket,
@@ -195,7 +198,7 @@ describe('ручной синтез', () => {
     expect(result.status).toBe('busy')
   })
 
-  it('партия ×3 суммирует время, реагенты и выход', () => {
+  it('партия ×3 списывает реагенты сразу, а продукт выдаёт по мере готовности каждого юнита', () => {
     const state = withInventory({ C: 3, H2: 6 })
     const started = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000, 0, 3)
 
@@ -205,7 +208,9 @@ describe('ручной синтез', () => {
     expect(started.inventory.H2 ?? 0).toBe(0)
 
     const early = tick(started, 20_000)
-    expect(early.inventory.methane ?? 0).toBe(0)
+    // К 20-й секунде готов первый юнит (старт 10 000 + 6 000): продукт уже на складе, остальные ещё варятся.
+    expect(early.inventory.methane).toBe(1)
+    expect(early.reactions[0]?.qty).toBe(2)
 
     const done = tick(early, 28_000)
     expect(done.inventory.methane).toBe(3)
@@ -543,5 +548,131 @@ describe('настройки оформления', () => {
     expect(next.settings.tickerSpeed).toBe('slow')
     expect(next.settings.accent).toBe('#ff4ecd')
     expect(next.settings.animations).toBe(true)
+  })
+})
+
+describe('партии: частичная выдача и отмена', () => {
+  it('юниты партии появляются один за другим, а не все в конце', () => {
+    const state = withInventory({ C: 3, H2: 6 })
+    const started = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000, 0, 3)
+
+    const first = tick(started, 16_000)
+    expect(first.inventory.methane).toBe(1)
+    expect(first.reactions[0]?.qty).toBe(2)
+    expect(first.reactions[0]?.totalQty).toBe(3)
+    expect(first.synthesized.methane).toBe(1)
+
+    const second = tick(first, 22_000)
+    expect(second.inventory.methane).toBe(2)
+    expect(second.reactions[0]?.qty).toBe(1)
+
+    const done = tick(second, 28_000)
+    expect(done.inventory.methane).toBe(3)
+    expect(done.reactions).toEqual({})
+    expect(done.lastCompleted?.qty).toBe(3)
+  })
+
+  it('отмена синтеза возвращает половину ещё не потраченного сырья', () => {
+    const state = withInventory({ C: 2, H2: 4 })
+    const started = startSynthesis(state, { C: 1, H2: 2 }, conditions(), 10_000, 0, 2)
+    const cancelled = cancelSynthesis(started, 0)
+
+    expect(cancelled.reactions).toEqual({})
+    expect(cancelled.inventory.C).toBe(1)
+    expect(cancelled.inventory.H2).toBe(2)
+    expect(cancelled.inventory.methane ?? 0).toBe(0)
+    expect(cancelled.synthesized.methane ?? 0).toBe(0)
+  })
+
+  it('отмена пустой колбы ничего не меняет', () => {
+    const state = fresh()
+    expect(cancelSynthesis(state, 0)).toBe(state)
+  })
+})
+
+describe('планировщик цепочек planFor', () => {
+  it('считает сырьё с учётом промежуточных продуктов', () => {
+    const plan = planFor('chloromethane', 2)
+    expect(plan?.raw).toEqual({ C: 2, H2: 4, Cl2: 2 })
+    expect(plan?.steps).toHaveLength(2)
+    expect(plan?.steps).toContainEqual({ recipeId: 'methane', times: 2 })
+    expect(plan?.steps).toContainEqual({ recipeId: 'chloromethane', times: 2 })
+  })
+
+  it('для сырья шаги синтеза не нужны', () => {
+    const plan = planFor('H2', 5)
+    expect(plan?.raw).toEqual({ H2: 5 })
+    expect(plan?.steps).toEqual([])
+  })
+
+  it('неизвестное вещество даёт null', () => {
+    expect(planFor('nonexistent', 3)).toBeNull()
+  })
+})
+
+describe('подсказки mixHint', () => {
+  it('первая попытка без подсказки, дальше — по нарастающей', () => {
+    const state = withInventory({ C: 1, H2: 2 })
+    const result = evaluateMix(state, { C: 1, H2: 2 }, conditions({ heat: 1 }))
+    expect(result.status).toBe('wrong-conditions')
+    expect(mixHint(state, result, 1)).toBeNull()
+    expect(mixHint(state, result, 2)).toContain('Прямой синтез')
+    expect(mixHint(state, result, 3)).toContain('C + 2H₂')
+    expect(mixHint(state, result, 4)).toContain('Без нагрева')
+  })
+
+  it('неизвестная комбинация сначала про коэффициенты, потом про главу', () => {
+    const state = withInventory({ C: 2, H2: 2 })
+    const result = evaluateMix(state, { C: 2, H2: 2 }, conditions())
+    expect(mixHint(state, result, 2)).toContain('коэффициенты')
+    expect(mixHint(state, result, 3)).toContain('глава')
+  })
+})
+
+describe('оффлайн-догон автоматизации', () => {
+  it('после простоя автосинтез догоняет пропущенные циклы', () => {
+    const state: GameState = {
+      ...fresh(),
+      money: 1_000,
+      equipment: { ...INITIAL_EQUIPMENT, flowReactor: true },
+    }
+    const enabled = toggleAuto(state, 'methane', 10_000)
+    expect(enabled.auto.current?.recipeId).toBe('methane')
+
+    const afterIdle = tick(enabled, 10_000 + 61_000)
+    expect(afterIdle.inventory.methane ?? 0).toBeGreaterThanOrEqual(9)
+    expect(afterIdle.crafted).toBeGreaterThanOrEqual(9)
+  })
+})
+
+describe('сидированный RNG рынка', () => {
+  const mulberry32 = (seed: number) => {
+    let a = seed >>> 0
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0
+      let t = Math.imul(a ^ (a >>> 15), 1 | a)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+  }
+
+  it('один сид даёт одинаковый рынок', () => {
+    const state = { ...fresh(), marketUpdatedAt: 0 }
+    const first = rerollMarket(state, 1_000_000, mulberry32(42))
+    const second = rerollMarket(state, 1_000_000, mulberry32(42))
+    expect(first.market).toEqual(second.market)
+    expect(first.marketEvent).toBe(second.marketEvent)
+  })
+})
+
+describe('антифарм викторины', () => {
+  it('награда падает после 10 и 20 верных ответов за день', () => {
+    const withDailyQuiz = (quiz: number): GameState => ({
+      ...fresh(),
+      daily: { ...fresh().daily, quiz },
+    })
+    expect(quizReward(withDailyQuiz(9), 0, 1)).toBe(22)
+    expect(quizReward(withDailyQuiz(10), 0, 1)).toBe(11)
+    expect(quizReward(withDailyQuiz(20), 0, 1)).toBe(6)
   })
 })

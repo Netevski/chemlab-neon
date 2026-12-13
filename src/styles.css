@@ -3809,3 +3809,61 @@ p {
     height: 30px;
   }
 }
+
+/* v0.6: экран ошибки, план заказа, отмена синтеза, импорт сейва */
+.error-boundary {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: #05070d;
+  color: #e8f6ff;
+}
+
+.error-boundary__text {
+  max-width: 420px;
+  opacity: 0.75;
+}
+
+.active-reaction__cancel {
+  margin-top: 6px;
+}
+
+.order-plan {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(34, 224, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(34, 224, 255, 0.06);
+}
+
+.order-plan__title {
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.order-plan__list {
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.order-plan__text {
+  margin: 0 0 10px;
+  opacity: 0.8;
+}
+
+.lab-import {
+  cursor: pointer;
+}
+
+.lab-import__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+}

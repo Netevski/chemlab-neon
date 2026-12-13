@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ACHIEVEMENTS } from '../data/achievements'
+import { ACHIEVEMENTS, unlockedAchievements } from '../data/achievements'
 import { MAX_CHAPTER } from '../data/chapters'
 import { PRODUCTS, RECIPE_BY_ID } from '../data/recipes'
 import {
@@ -12,7 +12,7 @@ import {
   dailyComplete,
   sellUnitPrice,
 } from '../game/logic'
-import { fmt, money, plural } from '../game/format'
+import { fmt, money } from '../game/format'
 import type { GameState } from '../game/types'
 import { FlaskArt } from './FlaskArt'
 import { ReactionTimer } from './Reaction'
@@ -37,6 +37,8 @@ interface LabScreenProps {
   onOpenQuiz: () => void
   onOpenAnalysis: () => void
   onClaimDaily: () => void
+  onExportSave: () => void
+  onImportSave: (json: string) => boolean
 }
 
 export function LabScreen({
@@ -50,6 +52,8 @@ export function LabScreen({
   onOpenQuiz,
   onOpenAnalysis,
   onClaimDaily,
+  onExportSave,
+  onImportSave,
 }: LabScreenProps) {
   const chapter = currentChapter(state)
   const progress = chapterProgress(state, chapter.id)
@@ -76,9 +80,7 @@ export function LabScreen({
   const orderValue = state.orders.reduce((sum, order) => sum + order.reward, 0)
   const allDone = completed >= MAX_CHAPTER
   const dailyDone = dailyComplete(state)
-  const unlockedAchievementIds = new Set(
-    ACHIEVEMENTS.filter((achievement) => achievement.test(state)).map((a) => a.id),
-  )
+  const unlockedAchievementIds = new Set(unlockedAchievements(state).map((a) => a.id))
 
   return (
     <section className="screen screen--lab">
@@ -349,6 +351,26 @@ export function LabScreen({
         <button type="button" className="link-btn" onClick={onShowHelp}>
           Как играть
         </button>
+        <span aria-hidden="true">·</span>
+        <button type="button" className="link-btn" onClick={onExportSave}>
+          Экспорт сейва
+        </button>
+        <span aria-hidden="true">·</span>
+        <label className="link-btn lab-import">
+          Импорт сейва
+          <input
+            type="file"
+            accept="application/json,.json"
+            className="lab-import__input"
+            aria-label="Импортировать сейв из файла"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (!file) return
+              void file.text().then((text) => onImportSave(text))
+            }}
+          />
+        </label>
         <span aria-hidden="true">·</span>
         <button type="button" className="link-btn link-btn--danger" onClick={onReset}>
           Сбросить прогресс

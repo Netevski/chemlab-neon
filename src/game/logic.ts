@@ -9,6 +9,7 @@ import {
 } from '../data/equipment'
 import { RAW_BY_ID, RAW_MATERIALS } from '../data/rawMaterials'
 import {
+  PRODUCTS,
   PRODUCT_BY_ID,
   RECIPES,
   RECIPE_BY_ID,
@@ -17,7 +18,6 @@ import {
 } from '../data/recipes'
 import type {
   ActiveReaction,
-  AutoState,
   Conditions,
   EquipmentState,
   GameState,
@@ -291,6 +291,55 @@ export function availableRecipes(state: GameState): Recipe[] {
   return RECIPES.filter((recipe) => recipeAvailable(state, recipe))
 }
 
+export interface PlanStep {
+  recipeId: string
+  times: number
+}
+
+export interface RecipePlan {
+  itemId: string
+  qty: number
+  /** Сколько каждого вида сырья потребуется с учётом всей цепочки промежуточных продуктов. */
+  raw: Record<string, number>
+  steps: PlanStep[]
+}
+
+const RECIPE_BY_OUTPUT_ITEM = new Map<string, Recipe>(
+  PRODUCTS.flatMap((product) => {
+    const recipe = RECIPE_BY_ID.get(product.recipeId)
+    return recipe ? [[product.id, recipe] as const] : []
+  }),
+)
+
+/** Считает, сколько сырья и каких шагов синтеза нужно для получения qty единиц вещества. */
+export function planFor(itemId: string, qty: number): RecipePlan | null {
+  const targetQty = Math.max(1, Math.floor(qty) || 1)
+  if (RAW_BY_ID.has(itemId)) {
+    return { itemId, qty: targetQty, raw: { [itemId]: targetQty }, steps: [] }
+  }
+  if (!RECIPE_BY_OUTPUT_ITEM.has(itemId)) return null
+
+  const raw: Record<string, number> = {}
+  const stepTimes = new Map<string, number>()
+
+  const walk = (item: string, need: number, stack: ReadonlySet<string>): boolean => {
+    if (RAW_BY_ID.has(item)) {
+      raw[item] = (raw[item] ?? 0) + need
+      return true
+    }
+    const recipe = RECIPE_BY_OUTPUT_ITEM.get(item)
+    if (!recipe || stack.has(recipe.id)) return false
+    const times = Math.max(1, Math.ceil(need / recipe.output.qty))
+    stepTimes.set(recipe.id, (stepTimes.get(recipe.id) ?? 0) + times)
+    const nextStack = new Set(stack).add(recipe.id)
+    return recipe.inputs.every((input) => walk(input.item, input.qty * times, nextStack))
+  }
+
+  if (!walk(itemId, targetQty, new Set<string>())) return null
+  const steps = [...stepTimes.entries()].map(([recipeId, times]) => ({ recipeId, times }))
+  return { itemId, qty: targetQty, raw, steps }
+}
+
 // ── Ручной синтез: проверка смеси ─────────────────────────────────
 
 export type MixResult =
@@ -376,9 +425,48 @@ export function startSynthesis(
         startedAt: now,
         endsAt: now + Math.round(check.recipe.duration * batch * durationFactor(stocked) * 1000),
         qty: batch,
+        totalQty: batch,
       },
     },
   }
+}
+
+/** Подсказка по нарастающей: attempt — номер неудачной попытки подряд (начиная с 1). */
+export function mixHint(state: GameState, result: MixResult, attempt: number): string | null {
+  if (attempt < 2) return null
+  switch (result.status) {
+    case 'wrong-conditions': {
+      const candidate = result.candidates[0]
+      if (!candidate) return null
+      if (attempt === 2) {
+        return `Подсказка: вещества подходят для реакции «${candidate.namedReaction}» — проверьте условия.`
+      }
+      if (attempt === 3) return `Подсказка: уравнение этой реакции — ${candidate.equation}.`
+      return `Подсказка: точные условия — ${conditionLabels(candidate.conditions).join(', ')}.`
+    }
+    case 'unknown': {
+      if (attempt === 2) {
+        return 'Подсказка: в игре важны точные коэффициенты, а не только набор веществ — сверьтесь с уравнением в справочнике.'
+      }
+      return `Подсказка: глава ${currentChapter(state).id} — ${currentChapter(state).tip}`
+    }
+    case 'locked':
+      return `Подсказка: сначала синтезируй все вещества главы ${result.recipe.chapter - 1}, чтобы открыть главу ${result.recipe.chapter}.`
+    case 'missing-equipment':
+      return 'Подсказка: недостающее оборудование покупается на стенде, обычно по цепочке «сначала купите предыдущее».'
+    case 'missing-items':
+      return 'Подсказка: недостающее сырьё можно докупить на стенде либо настроить автозакупку до нужного запаса.'
+    default:
+      return null
+  }
+}
+
+/** Сколько единиц партии уже должны были завершиться к моменту now. */
+export function unitsDue(reaction: ActiveReaction, now: number): number {
+  const qty = Math.max(1, Math.floor(reaction.qty ?? 1))
+  const totalMs = Math.max(1, reaction.endsAt - reaction.startedAt)
+  const unitMs = totalMs / qty
+  return Math.min(qty, Math.max(0, Math.floor((now - reaction.startedAt) / unitMs)))
 }
 
 function completeReaction(
@@ -387,6 +475,61 @@ function completeReaction(
   reaction: ActiveReaction,
   now: number,
 ): GameState {
+  const recipe = RECIPE_BY_ID.get(reaction.recipeId)
+  if (!recipe) {
+    const reactions = { ...state.reactions }
+    delete reactions[flaskIndex]
+    return { ...state, reactions }
+  }
+
+  const qtyTotal = Math.max(1, Math.floor(reaction.qty ?? 1))
+  const doneUnits = unitsDue(reaction, now)
+  if (doneUnits <= 0) return state
+
+  const remaining = qtyTotal - doneUnits
+  const finished = remaining <= 0
+  const reactions = { ...state.reactions }
+  if (finished) {
+    delete reactions[flaskIndex]
+  } else {
+    const totalMs = Math.max(1, reaction.endsAt - reaction.startedAt)
+    reactions[flaskIndex] = {
+      ...reaction,
+      qty: remaining,
+      startedAt: reaction.startedAt + Math.round((totalMs / qtyTotal) * doneUnits),
+    }
+  }
+
+  const inventory = { ...state.inventory }
+  inventory[recipe.output.item] =
+    (inventory[recipe.output.item] ?? 0) + recipe.output.qty * doneUnits
+
+  return {
+    ...state,
+    inventory,
+    reactions,
+    synthesized: {
+      ...state.synthesized,
+      [recipe.id]: (state.synthesized[recipe.id] ?? 0) + doneUnits,
+    },
+    crafted: state.crafted + doneUnits,
+    daily: { ...state.daily, craft: state.daily.craft + doneUnits },
+    lastCompleted: finished
+      ? {
+          recipeId: recipe.id,
+          at: now,
+          auto: false,
+          qty: Math.max(1, Math.floor(reaction.totalQty ?? qtyTotal)),
+        }
+      : state.lastCompleted,
+  }
+}
+
+/** Прерывает синтез в колбе и возвращает 50% сырья, которое ещё не превратилось в продукт. */
+export function cancelSynthesis(state: GameState, flaskIndex: number): GameState {
+  const reaction = state.reactions[flaskIndex]
+  if (!reaction) return state
+
   const reactions = { ...state.reactions }
   delete reactions[flaskIndex]
 
@@ -395,21 +538,11 @@ function completeReaction(
 
   const qty = Math.max(1, Math.floor(reaction.qty ?? 1))
   const inventory = { ...state.inventory }
-  inventory[recipe.output.item] =
-    (inventory[recipe.output.item] ?? 0) + recipe.output.qty * qty
-
-  return {
-    ...state,
-    inventory,
-    reactions,
-    synthesized: {
-      ...state.synthesized,
-      [recipe.id]: (state.synthesized[recipe.id] ?? 0) + qty,
-    },
-    crafted: state.crafted + qty,
-    daily: { ...state.daily, craft: state.daily.craft + qty },
-    lastCompleted: { recipeId: recipe.id, at: now, auto: false, qty },
+  for (const input of recipe.inputs) {
+    const refund = Math.floor((input.qty * qty) / 2)
+    if (refund > 0) inventory[input.item] = (inventory[input.item] ?? 0) + refund
   }
+  return { ...state, reactions, inventory }
 }
 
 // ── Автоматизация ──────────────────────────────────────────────────
@@ -500,7 +633,7 @@ export function toggleAuto(state: GameState, recipeId: string, now: number): Gam
   return advanceAuto(next, now)
 }
 
-function completeAutoReaction(state: GameState, now: number): GameState {
+function completeAutoReaction(state: GameState, _now: number): GameState {
   const current = state.auto.current
   if (!current) return state
   const recipe = RECIPE_BY_ID.get(current.recipeId)
@@ -524,7 +657,7 @@ function completeAutoReaction(state: GameState, now: number): GameState {
 }
 
 export function needsTick(state: GameState, now: number): boolean {
-  if (Object.values(state.reactions).some((reaction) => reaction && now >= reaction.endsAt)) {
+  if (Object.values(state.reactions).some((reaction) => reaction && unitsDue(reaction, now) > 0)) {
     return true
   }
   if (state.auto.current && now >= state.auto.current.endsAt) return true
@@ -546,26 +679,40 @@ const MARKET_DROP_TEMPLATES = [
   'Тихий день на рынке: {name} временно не в цене',
 ]
 
-export function rerollMarket(state: GameState, now: number): GameState {
+/** Генератор случайных чисел: по умолчанию Math.random, в тестах — сидированный. */
+export type Rng = () => number
+
+function shuffled<T>(items: readonly T[], rng: Rng): T[] {
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1))
+    const tmp = copy[i]
+    copy[i] = copy[j]
+    copy[j] = tmp
+  }
+  return copy
+}
+
+export function rerollMarket(state: GameState, now: number, rng: Rng = Math.random): GameState {
   if (now - state.marketUpdatedAt < MARKET_INTERVAL_MS) return state
 
   const items = RECIPES.map((recipe) => recipe.output.item)
-  const shuffled = [...items].sort(() => Math.random() - 0.5)
-  const boostItems = shuffled.slice(0, 2)
-  const dropItem = shuffled[2]
+  const shuffledItems = shuffled(items, rng)
+  const boostItems = shuffledItems.slice(0, 2)
+  const dropItem = shuffledItems[2]
   const market: Record<string, number> = {}
   for (const item of boostItems) {
-    market[item] = Math.round((1.4 + Math.random() * 0.4) * 100) / 100
+    market[item] = Math.round((1.4 + rng() * 0.4) * 100) / 100
   }
-  if (dropItem) market[dropItem] = Math.round((0.6 + Math.random() * 0.2) * 100) / 100
+  if (dropItem) market[dropItem] = Math.round((0.6 + rng() * 0.2) * 100) / 100
 
   const boostName = itemName(boostItems[0] ?? '')
   const dropName = dropItem ? itemName(dropItem) : ''
   const boostText = MARKET_BOOST_TEMPLATES[
-    Math.floor(Math.random() * MARKET_BOOST_TEMPLATES.length)
+    Math.floor(rng() * MARKET_BOOST_TEMPLATES.length)
   ].replace('{name}', boostName)
   const dropText = dropName
-    ? MARKET_DROP_TEMPLATES[Math.floor(Math.random() * MARKET_DROP_TEMPLATES.length)].replace(
+    ? MARKET_DROP_TEMPLATES[Math.floor(rng() * MARKET_DROP_TEMPLATES.length)].replace(
         '{name}',
         dropName,
       )
@@ -579,31 +726,47 @@ export function rerollMarket(state: GameState, now: number): GameState {
   }
 }
 
+const AUTO_CATCHUP_LIMIT = 100
+
+/**
+ * Догоняет автоматизацию после простоя: завершает циклы, которые должны были
+ * пройти, пока вкладка была закрыта (с лимитом, чтобы не вешать интерфейс).
+ */
+function catchUpAuto(state: GameState, now: number): GameState {
+  let next = state
+  if (!next.auto.current) return advanceAuto(next, now)
+
+  let guard = 0
+  while (next.auto.current && now >= next.auto.current.endsAt && guard < AUTO_CATCHUP_LIMIT) {
+    guard += 1
+    const cursor = next.auto.current.endsAt
+    next = completeAutoReaction(next, cursor)
+    next = advanceAuto(next, cursor)
+  }
+  return next
+}
+
 export function tick(state: GameState, now: number): GameState {
   let next = rolloverDaily(state, now)
 
   const due = Object.entries(next.reactions)
     .map(([index, reaction]) => ({ index: Number(index), reaction }))
-    .filter(({ reaction }) => reaction && now >= reaction.endsAt)
+    .filter(({ reaction }) => reaction && unitsDue(reaction, now) > 0)
     .sort((a, b) => a.index - b.index)
 
   for (const { index, reaction } of due) {
     next = completeReaction(next, index, reaction, now)
   }
 
-  if (next.auto.current && now >= next.auto.current.endsAt) {
-    next = completeAutoReaction(next, now)
-  }
-
-  next = advanceAuto(next, now)
+  next = catchUpAuto(next, now)
   next = applyAutoBuy(next)
   return rerollMarket(next, now)
 }
 
 // ── Заказы ─────────────────────────────────────────────────────────
 
-function orderQuantity(chapter: number): number {
-  const random = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1))
+function orderQuantity(chapter: number, rng: Rng = Math.random): number {
+  const random = (min: number, max: number) => min + Math.floor(rng() * (max - min + 1))
   if (chapter === 1) return random(6, 10)
   if (chapter === 2) return random(4, 7)
   if (chapter === 3) return random(3, 6)
@@ -615,15 +778,15 @@ export function reputationFactor(state: GameState): number {
   return 0.8 + state.reputation * 0.004
 }
 
-function createOrder(state: GameState, usedItems: Set<string>): Order | null {
+function createOrder(state: GameState, usedItems: Set<string>, rng: Rng = Math.random): Order | null {
   const available = availableRecipes(state)
   if (available.length === 0) return null
 
   const fresh = available.filter((recipe) => !usedItems.has(recipe.output.item))
   const pool = fresh.length > 0 ? fresh : available
-  const recipe = pool[Math.floor(Math.random() * pool.length)]
-  const qty = orderQuantity(recipe.chapter)
-  const multiplier = [2, 2.5, 3][Math.floor(Math.random() * 3)]
+  const recipe = pool[Math.floor(rng() * pool.length)]
+  const qty = orderQuantity(recipe.chapter, rng)
+  const multiplier = [2, 2.5, 3][Math.floor(rng() * 3)]
   const reward = Math.round(
     sellUnitPrice(state, recipe.output.item) * qty * multiplier * reputationFactor(state),
   )
@@ -641,7 +804,7 @@ function createOrder(state: GameState, usedItems: Set<string>): Order | null {
   }
 }
 
-function createChainNext(state: GameState, previous: Order): Order | null {
+function createChainNext(state: GameState, previous: Order, rng: Rng = Math.random): Order | null {
   const previousProduct = PRODUCT_BY_ID.get(previous.itemId)
   const previousSell = previousProduct?.sell ?? 0
   const previousChapter = previousProduct?.chapter ?? 1
@@ -655,10 +818,10 @@ function createChainNext(state: GameState, previous: Order): Order | null {
   )
   if (candidates.length === 0) return null
 
-  const recipe = candidates[Math.floor(Math.random() * candidates.length)]
+  const recipe = candidates[Math.floor(rng() * candidates.length)]
   const stage = (previous.chainStage ?? 1) + 1
-  const qty = orderQuantity(recipe.chapter)
-  const multiplier = [2, 2.5, 3][Math.floor(Math.random() * 3)]
+  const qty = orderQuantity(recipe.chapter, rng)
+  const multiplier = [2, 2.5, 3][Math.floor(rng() * 3)]
   const reward = Math.round(
     sellUnitPrice(state, recipe.output.item) *
       qty *
@@ -680,11 +843,11 @@ function createChainNext(state: GameState, previous: Order): Order | null {
   }
 }
 
-export function refillOrders(state: GameState): Order[] {
+export function refillOrders(state: GameState, rng: Rng = Math.random): Order[] {
   const orders = [...state.orders]
   const used = new Set(orders.map((order) => order.itemId))
   while (orders.length < ORDER_SLOTS) {
-    const order = createOrder(state, used)
+    const order = createOrder(state, used, rng)
     if (!order) break
     orders.push(order)
     used.add(order.itemId)
@@ -692,7 +855,7 @@ export function refillOrders(state: GameState): Order[] {
   return orders
 }
 
-export function fulfillOrder(state: GameState, orderId: string): GameState {
+export function fulfillOrder(state: GameState, orderId: string, rng: Rng = Math.random): GameState {
   const order = state.orders.find((item) => item.id === orderId)
   if (!order) return state
   const have = state.inventory[order.itemId] ?? 0
@@ -716,12 +879,12 @@ export function fulfillOrder(state: GameState, orderId: string): GameState {
   const stage = order.chainStage ?? 1
   const total = order.chainTotal ?? 3
   let orders = next.orders
-  if (stage < total && Math.random() < 0.7) {
-    const chainNext = createChainNext(next, order)
+  if (stage < total && rng() < 0.7) {
+    const chainNext = createChainNext(next, order, rng)
     if (chainNext) orders = [...orders, chainNext]
   }
 
-  return { ...next, orders: refillOrders({ ...next, orders }) }
+  return { ...next, orders: refillOrders({ ...next, orders }, rng) }
 }
 
 // ── Покупки и продажи ──────────────────────────────────────────────
@@ -793,7 +956,11 @@ export function quizReward(state: GameState, streak: number, chapter = 1): numbe
   const chapterMultiplier =
     QUIZ_CHAPTER_MULTIPLIERS[Math.max(0, Math.min(MAX_CHAPTER - 1, chapter - 1))] ?? 1
   const multiplier = (state.equipment.chromatograph ? 1.5 : 1) * chapterMultiplier
-  return Math.round(base * multiplier)
+  // Убывающая отдача за день: после 10 верных ответов награда вдвое меньше, после 20 — вчетверо.
+  // Закрывает фарм викторины вместо синтеза, но полностью не отключает пассивный доход.
+  const dailyCorrect = state.daily.quiz
+  const dailyFactor = dailyCorrect >= 20 ? 0.25 : dailyCorrect >= 10 ? 0.5 : 1
+  return Math.round(base * multiplier * dailyFactor)
 }
 
 // ── Reducer ────────────────────────────────────────────────────────
@@ -810,6 +977,8 @@ export type Action =
       flaskIndex?: number
       batchQty?: number
     }
+  | { type: 'CANCEL_SYNTHESIS'; flaskIndex: number }
+  | { type: 'REPLACE_STATE'; state: GameState }
   | { type: 'TICK'; now: number }
   | { type: 'TOGGLE_AUTO'; recipeId: string; now: number }
   | { type: 'FULFILL_ORDER'; orderId: string }
@@ -840,6 +1009,10 @@ export function reducer(state: GameState, action: Action): GameState {
         action.flaskIndex ?? 0,
         action.batchQty ?? 1,
       )
+    case 'CANCEL_SYNTHESIS':
+      return cancelSynthesis(state, action.flaskIndex)
+    case 'REPLACE_STATE':
+      return action.state
     case 'TICK':
       return tick(state, action.now)
     case 'TOGGLE_AUTO':

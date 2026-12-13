@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { PRODUCTS, RECIPES } from '../data/recipes'
 import { RAW_MATERIALS } from '../data/rawMaterials'
 import {
@@ -10,6 +10,7 @@ import {
   hasEquipment,
   itemFormula,
   itemName,
+  mixHint,
   ownedFlaskCount,
   type MixResult,
 } from '../game/logic'
@@ -40,6 +41,7 @@ interface SynthesisScreenProps {
     batchQty: number,
   ) => MixResult
   onToggleAuto: (recipeId: string) => void
+  onCancelSynthesis: (flaskIndex: number) => void
   onOpenReference: () => void
   onOpenStand: () => void
 }
@@ -120,14 +122,58 @@ const defaultDraft = (): FlaskDraft => ({
   batchQty: 1,
 })
 
+const DRAFTS_KEY = 'chemlab-neon-drafts-v1'
+
+/** Восстанавливает черновики колб из sessionStorage: уход в справочник не должен терять собранную смесь. */
+function loadDrafts(): Record<number, FlaskDraft> {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.sessionStorage.getItem(DRAFTS_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {}
+    const drafts: Record<number, FlaskDraft> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      const index = Number(key)
+      if (!Number.isInteger(index) || index < 0 || index > 2) continue
+      if (typeof value !== 'object' || value === null) continue
+      const draft = value as Partial<FlaskDraft>
+      const mix: Record<string, number> = {}
+      if (typeof draft.mix === 'object' && draft.mix !== null) {
+        for (const [itemId, qty] of Object.entries(draft.mix)) {
+          const amount = Number(qty)
+          if (Number.isFinite(amount) && amount > 0) mix[itemId] = Math.floor(amount)
+        }
+      }
+      const heat = Number(draft.conditions?.heat)
+      drafts[index] = {
+        mix,
+        conditions: {
+          heat: heat === 1 || heat === 2 || heat === 3 ? heat : 0,
+          catalyst: draft.conditions?.catalyst === true,
+          condenser: draft.conditions?.condenser === true,
+          uv: draft.conditions?.uv === true,
+          pressure: draft.conditions?.pressure === true,
+        },
+        batchQty: Math.max(1, Math.min(MAX_BATCH, Math.floor(Number(draft.batchQty) || 1))),
+      }
+    }
+    return drafts
+  } catch {
+    return {}
+  }
+}
+
 export function SynthesisScreen({
   state,
   onStart,
   onToggleAuto,
+  onCancelSynthesis,
   onOpenReference,
   onOpenStand,
 }: SynthesisScreenProps) {
-  const [drafts, setDrafts] = useState<Record<number, FlaskDraft>>({})
+  const [drafts, setDrafts] = useState<Record<number, FlaskDraft>>(loadDrafts)
+  const [attempts, setAttempts] = useState(0)
   const [selectedFlask, setSelectedFlask] = useState(0)
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
@@ -135,6 +181,19 @@ export function SynthesisScreen({
   const flaskIndex = Math.min(selectedFlask, owned - 1)
   const draft = drafts[flaskIndex] ?? defaultDraft()
   const { mix, conditions, batchQty } = draft
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts))
+    } catch {
+      // sessionStorage недоступен — черновики просто не переживут перезагрузку.
+    }
+  }, [drafts])
+
+  // Новая смесь или условия — лестница подсказок начинается заново.
+  useEffect(() => {
+    setAttempts(0)
+  }, [mix, conditions, flaskIndex])
 
   const chapter = currentChapter(state)
   const progress = chapterProgress(state, chapter.id)
@@ -229,8 +288,17 @@ export function SynthesisScreen({
 
   const start = () => {
     const result = onStart(flaskIndex, mix, conditions, batchQty)
-    setFeedback(feedbackFor(result, batchQty))
-    if (result.status === 'ok') updateDraft({ mix: {} })
+    if (result.status === 'ok') {
+      setFeedback(feedbackFor(result, batchQty))
+      setAttempts(0)
+      updateDraft({ mix: {} })
+      return
+    }
+    const nextAttempt = attempts + 1
+    setAttempts(nextAttempt)
+    const base = feedbackFor(result, batchQty)
+    const hint = mixHint(state, result, nextAttempt)
+    setFeedback(base ? { ...base, text: hint ? `${base.text} ${hint}` : base.text } : base)
   }
 
   const canStart = !selectedBusy && mixEntries.length > 0
@@ -258,14 +326,23 @@ export function SynthesisScreen({
             </button>
           </div>
           {activeReactions.map(({ index, reaction, recipe }) => (
-            <ReactionTimer
-              key={index}
-              reaction={reaction}
-              title={`Колба ${index + 1}: ${recipe!.name}${reaction.qty > 1 ? ` ×${reaction.qty}` : ''}`}
-              subtitle={recipe!.equation}
-              accent={chapter.accent}
-              compact={activeReactions.length > 1}
-            />
+            <div key={index}>
+              <ReactionTimer
+                reaction={reaction}
+                title={`Колба ${index + 1}: ${recipe!.name}${reaction.qty > 1 ? ` ×${reaction.qty}` : ''}`}
+                subtitle={recipe!.equation}
+                accent={chapter.accent}
+                compact={activeReactions.length > 1}
+              />
+              <button
+                type="button"
+                className="link-btn active-reaction__cancel"
+                onClick={() => onCancelSynthesis(index)}
+                aria-label={`Отменить синтез в колбе ${index + 1}`}
+              >
+                Отменить синтез (вернётся 50% сырья)
+              </button>
+            </div>
           ))}
         </div>
       )}
